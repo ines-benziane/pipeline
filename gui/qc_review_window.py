@@ -90,7 +90,7 @@ def _side_label(side):
 
 
 class BlockForm:
-    """The widgets of one block and the QC they describe. `job` is the run checked, None if the block was not acquired."""
+    """The widgets of one block and the QC they describe. `job` is the run checked."""
 
     def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy):
         self.exam_id, self.segment, self.method, self.job = exam_id, segment, method, job
@@ -100,14 +100,6 @@ class BlockForm:
         self.errors = []   # MuscleError, in the order entered
         self._on_change = on_change
         self._ready = False   # no change notification while the widgets are being built
-
-        self.acquired = job is not None
-        if not self.acquired:
-            frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QCOff.TLabelframe")
-            frame.pack(fill=tk.X, pady=(0, 6))
-            tk.Label(frame, text="non acquis pour cet examen : rien à contrôler", bg=BG, fg=GREY,
-                     font=("Helvetica", 10, "italic")).pack(anchor="w", padx=6)
-            return
 
         self.qc_dir = Path(job.qc_dir) if job.qc_dir else None
         self.frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QC.TLabelframe")
@@ -396,12 +388,23 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, store=None):
+    def __init__(self, parent, exam_id, store=None, on_validated=None):
+        """`on_validated(exam_id)`: called after a validation if the user wants the report right away
+        (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
+        self.on_validated = on_validated
         self.store = store if store is not None else FileQCReviewStore()
         self.author = getpass.getuser()
         self.started_at = datetime.now()
         jobs = job_store.load_exam_jobs(exam_id)
+        runs = [(segment, method, job) for segment, method in BLOCKS
+                if (job := job_store.latest_ready_job(jobs, segment, method)) is not None]
+        self.blocks = []
+        if not runs:   # nothing processed for this exam: no empty window
+            self.top = None
+            messagebox.showinfo("Contrôle qualité", f"Aucun run terminé pour l'examen {exam_id} : rien à contrôler.",
+                                parent=parent)
+            return
 
         self.top = tk.Toplevel(parent, class_="QCReview", bg=BG)
         self.top.title(f"MuReport · Contrôle qualité · {exam_id}")
@@ -409,9 +412,7 @@ class QCReviewWindow:
         self._build_header()
         body = tk.Frame(self.top, bg=BG, padx=12)
         body.pack(fill=tk.X)
-        self.blocks = []
-        for segment, method in BLOCKS:
-            job = job_store.latest_ready_job(jobs, segment, method)
+        for segment, method, job in runs:   # only the blocks that have a run: no block for what wasn't processed
             self.blocks.append(BlockForm(body, exam_id, segment, method, job,
                                          on_change=self._refresh_summary, on_copy=self._copy_into))
         self._build_summary()
@@ -426,8 +427,6 @@ class QCReviewWindow:
         style.configure("QC.TRadiobutton", background=BG, font=("Helvetica", 10))
         style.configure("QC.TLabelframe", background=BG, bordercolor=PRIMARY)
         style.configure("QC.TLabelframe.Label", foreground=PRIMARY, background=BG, font=("Helvetica", 11, "bold"))
-        style.configure("QCOff.TLabelframe", background=BG, bordercolor="#c8ccd2")
-        style.configure("QCOff.TLabelframe.Label", foreground=GREY, background=BG, font=("Helvetica", 11, "bold"))
 
     def _build_header(self):
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
@@ -468,8 +467,6 @@ class QCReviewWindow:
     def _resume_drafts(self):
         """A draft left on the current run of a block is filled back in (the most recent one)."""
         for block in self.blocks:
-            if not block.acquired:
-                continue
             drafts = [qc for qc in self.store.list_for_block(self.exam_id, block.segment, block.method)
                       if qc.status is ReviewStatus.DRAFT and qc.job_id == block.job.job_id]
             if drafts:
@@ -481,9 +478,7 @@ class QCReviewWindow:
             return   # blocks notify while the window is still being built
         for block, label in zip(self.blocks, self._summary_lines):
             name = block.title
-            if not block.acquired:
-                label.config(text=f"–  {name} : non acquis", fg=GREY)
-            elif not block.touched():
+            if not block.touched():
                 label.config(text=f"✖  {name} : non contrôlé, section retirée", fg=RED)
             else:
                 plan = section_plan(block.to_qc(ReviewStatus.VALIDATED, self.author, self.started_at))
@@ -495,9 +490,9 @@ class QCReviewWindow:
 
     def _copy_into(self, target):
         """'Copier depuis...': entries of the other block of the same segment, through copy_entries."""
-        sources = [b for b in self.blocks if b is not target and b.acquired and b.segment == target.segment]
+        sources = [b for b in self.blocks if b is not target and b.segment == target.segment]
         if not sources:
-            messagebox.showinfo("Copier", "L'autre bloc de ce segment n'est pas acquis : rien à copier.", parent=self.top)
+            messagebox.showinfo("Copier", "L'autre bloc de ce segment n'a pas de run : rien à copier.", parent=self.top)
             return
         source = sources[0]
         copied = copy_entries(source.to_qc(ReviewStatus.DRAFT, self.author, self.started_at),
@@ -506,17 +501,23 @@ class QCReviewWindow:
         self._refresh_summary()
 
     def _filled_blocks(self):
-        return [block for block in self.blocks if block.acquired and block.touched()]
+        return [block for block in self.blocks if block.touched()]
 
-    def _save(self, qcs, done_message):
+    def _save(self, qcs, done_message, offer_report=False):
         try:
             for qc in qcs:
                 self.store.save(qc)
         except QCReviewStoreError as error:
             messagebox.showerror("QC", f"Enregistrement impossible :\n{error}", parent=self.top)
             return False
-        messagebox.showinfo("QC", done_message, parent=self.top)
+        report_now = False
+        if offer_report and self.on_validated is not None:
+            report_now = messagebox.askyesno("QC", done_message + "\n\nGénérer le rapport maintenant ?", parent=self.top)
+        else:
+            messagebox.showinfo("QC", done_message, parent=self.top)
         self.top.destroy()
+        if report_now:
+            self.on_validated(self.exam_id)
         return True
 
     def _save_drafts(self):
@@ -548,4 +549,4 @@ class QCReviewWindow:
         if not to_save:
             messagebox.showinfo("QC", "Aucun bloc rempli : rien à valider.", parent=self.top)
             return
-        self._save(to_save, f"{len(to_save)} QC validé(s) pour l'examen {self.exam_id}.")
+        self._save(to_save, f"{len(to_save)} QC validé(s) pour l'examen {self.exam_id}.", offer_report=True)

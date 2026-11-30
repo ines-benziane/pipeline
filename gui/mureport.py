@@ -116,6 +116,9 @@ class MainApp():
 
         report_frame = tk.Frame(self.root, bg=BG)
         report_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
+        tk.Label(report_frame, text="Exam ID", bg=BG).pack(side=tk.LEFT)
+        self._exam_id_entry = tk.Entry(report_frame, width=15)
+        self._exam_id_entry.pack(side=tk.LEFT, padx=(6, 12))
         tk.Label(report_frame, text="Report output directory", bg=BG).pack(side=tk.LEFT)
         self._report_dir_entry = tk.Entry(report_frame, width=40)
         self._report_dir_entry.pack(side=tk.LEFT, padx=(6, 4))
@@ -133,7 +136,6 @@ class MainApp():
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
         report_container.pack(pady=(0, 8))
-        self._report_btn.config(state="disabled")
 
     def _set_status(self, text: str):
         """Update the status label (thread-safe)."""
@@ -147,12 +149,12 @@ class MainApp():
             self._report_dir_entry.insert(0, path)
 
     def _on_qc_review(self):
-        """Open the QC window on the exam shared by the sections."""
-        exam_id = self.session.shared_exam_id(self.sections)
+        """Open the QC window on the exam typed in the Exam ID field (no section needed)."""
+        exam_id = self._exam_id_entry.get().strip()
         if not exam_id:
-            self._set_status("All sections must share the same Exam ID to open the QC.")
+            self._set_status("Missing field: Exam ID")
             return
-        QCReviewWindow(self.root, exam_id)
+        QCReviewWindow(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
 
     def _on_manage(self):
         """Validate every section (main thread), then run them all via the session."""
@@ -177,12 +179,16 @@ class MainApp():
         else:
             self._set_status("All sections done.")
             self._report_btn.config(state="normal")
+            exam_id = self.session.shared_exam_id(self.sections)
+            if exam_id:     # sections on different exams: the field is left as typed
+                self._exam_id_entry.delete(0, tk.END)
+                self._exam_id_entry.insert(0, exam_id)
 
     def _on_generate_report(self):
         """Validate exam_id + report dir (main thread), then generate the report via the session."""
-        exam_id = self.session.shared_exam_id(self.sections)
+        exam_id = self._exam_id_entry.get().strip()
         if not exam_id:
-            self._set_status("All sections must share the same Exam ID to generate a report.")
+            self._set_status("Missing field: Exam ID")
             return
         report_dir = self._report_dir_entry.get().strip()
         if not report_dir:

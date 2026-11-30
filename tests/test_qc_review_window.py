@@ -30,16 +30,20 @@ def root():
 
 @pytest.fixture
 def dialogs(monkeypatch):
-    """Record the message boxes instead of showing them."""
-    shown = []
+    """Record the message boxes instead of showing them; a yes/no question gets `shown.answer`."""
+    class Shown(list):
+        answer = True
+    shown = Shown()
     for kind in ("showinfo", "showwarning", "showerror"):
         monkeypatch.setattr(qrw.messagebox, kind, lambda title, message, kind=kind, **kw: shown.append((kind, message)))
+    monkeypatch.setattr(qrw.messagebox, "askyesno",
+                        lambda title, message, **kw: shown.append(("askyesno", message)) or shown.answer)
     return shown
 
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
-    """Thighs FF and T2 have a finished run (job + results in its folder + copy for the report); legs were not acquired."""
+    """Thighs FF and T2 have a finished run (job + results in its folder + copy for the report); legs were not processed."""
     monkeypatch.setattr(job_store, "JOBS_DIR", tmp_path / "jobs")
     for job_id, method in [(f"{EXAM}-20261126-090000-aaaa", "dixon3pt"), (f"{EXAM}-20261126-090100-bbbb", "t2map_3exp")]:
         job_store.save(Job(exam_id=EXAM, source_dir="src", segment="thighs", method_name=method, series=[1],
@@ -73,8 +77,16 @@ def _fill(block, map_decision=MapDecision.COMPLETE, seg_decision=SegmentationDec
 def test_each_block_is_wired_to_its_current_run(window):
     assert _block(window, "thighs", "dixon3pt").job.job_id == f"{EXAM}-20261126-090000-aaaa"
     assert _block(window, "thighs", "t2map_3exp").job.job_id == f"{EXAM}-20261126-090100-bbbb"
-    assert not _block(window, "legs", "dixon3pt").acquired
-    assert not _block(window, "legs", "t2map_3exp").acquired
+
+
+def test_only_the_blocks_with_a_run_are_shown(window):
+    assert [(b.segment, b.method) for b in window.blocks] == [("thighs", "dixon3pt"), ("thighs", "t2map_3exp")]
+
+
+def test_exam_without_run_opens_no_window(root, runs, tmp_path, dialogs):
+    window = qrw.QCReviewWindow(root, "NORUN", store=_store(tmp_path))
+    assert window.top is None and window.blocks == []
+    assert dialogs[-1][0] == "showinfo"
 
 
 def test_validate_saves_one_validated_qc_per_filled_block(window, tmp_path, dialogs):
@@ -87,6 +99,19 @@ def test_validate_saves_one_validated_qc_per_filled_block(window, tmp_path, dial
     assert qc.validated_at is not None and qc.duration_s is not None
     assert store.list_for_block(EXAM, "thighs", "t2map_3exp") == []   # block left empty: not saved
     assert dialogs[-1][0] == "showinfo"
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_after_validation_the_report_is_offered(root, runs, tmp_path, dialogs, answer):
+    asked = []
+    window = qrw.QCReviewWindow(root, EXAM, store=_store(tmp_path), on_validated=asked.append)
+    _fill(_block(window, "thighs", "dixon3pt"))
+    dialogs.answer = answer
+    window._validate()
+
+    assert dialogs[-1][0] == "askyesno"
+    assert asked == ([EXAM] if answer else [])
+    assert len(_store(tmp_path).list_for_block(EXAM, "thighs", "dixon3pt")) == 1   # saved whatever the answer
 
 
 def test_incomplete_block_blocks_the_whole_validation(window, tmp_path, dialogs):
@@ -174,4 +199,4 @@ def test_summary_says_what_the_report_will_contain(window):
     lines = [label.cget("text") for label in window._summary_lines]
     assert lines[0].startswith("✔") and "paraît" in lines[0]          # thighs FF filled and accepted
     assert "non contrôlé" in lines[1]                                   # thighs T2 not filled
-    assert "non acquis" in lines[2] and "non acquis" in lines[3]       # legs
+    assert len(lines) == 2                                              # legs not processed: no line
