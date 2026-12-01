@@ -83,7 +83,10 @@ class ReportSession:
         threading.Thread(target=self._generate_report_sync, args=(exam_id, report_dir), daemon=True).start()
 
     def _generate_report_sync(self, exam_id, report_dir):
-        config = {"section": [section.config_entry() for section in self._successful_sections]}
+        sections = [section for section in self._successful_sections if section.exam_id() == exam_id]
+        # no run of this exam in this session (e.g. QC then report right after opening MuReport):
+        # default config, every block found in the results, like `pipeline report`
+        config = {"section": [section.config_entry() for section in sections]} if sections else None
         try:
             pdf_path = MedicalReportGenerator().generate(
                 [exam_id], RESULT_DIR, report_dir, lang="en", config=config,
