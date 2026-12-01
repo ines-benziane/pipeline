@@ -43,8 +43,14 @@ def dialogs(monkeypatch):
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
-    """Thighs FF and T2 have a finished run (job + results in its folder + copy for the report); legs were not processed."""
+    """Thighs FF and T2 have a finished run (job + results in its folder + copy for the report).
+    Legs FF only has an old run, finished before runs stamped their job_id: the report doesn't read it."""
     monkeypatch.setattr(job_store, "JOBS_DIR", tmp_path / "jobs")
+    job_store.save(Job(exam_id=EXAM, source_dir="src", segment="legs", method_name="dixon3pt", series=[1],
+                       state=JobState.RESULTS_READY, job_id=f"{EXAM}-20261110-090000-cccc"))
+    (tmp_path / "results").mkdir(parents=True)
+    (tmp_path / "results" / f"{EXAM}_2026-11-10_legs_dixon3pt_1.0_1.0.json").write_text(
+        json.dumps({"muscles": [], "metadata": {"exam_id": EXAM}}), encoding="utf-8")
     for job_id, method in [(f"{EXAM}-20261126-090000-aaaa", "dixon3pt"), (f"{EXAM}-20261126-090100-bbbb", "t2map_3exp")]:
         job_store.save(Job(exam_id=EXAM, source_dir="src", segment="thighs", method_name=method, series=[1],
                            state=JobState.RESULTS_READY, job_id=job_id))
@@ -59,9 +65,14 @@ def _store(tmp_path):
     return FileQCReviewStore(result_dir=tmp_path / "results", working_dir=tmp_path / "workdirs")
 
 
+def _open(root, tmp_path, exam_id=EXAM, store=None, **kwargs):
+    store = store if store is not None else _store(tmp_path)
+    return qrw.QCReviewWindow(root, exam_id, store=store, result_dir=tmp_path / "results", **kwargs)
+
+
 @pytest.fixture
 def window(root, runs, tmp_path, dialogs):
-    return qrw.QCReviewWindow(root, EXAM, store=_store(tmp_path))
+    return _open(root, tmp_path)
 
 
 def _block(window, segment, method):
@@ -79,12 +90,12 @@ def test_each_block_is_wired_to_its_current_run(window):
     assert _block(window, "thighs", "t2map_3exp").job.job_id == f"{EXAM}-20261126-090100-bbbb"
 
 
-def test_only_the_blocks_with_a_run_are_shown(window):
+def test_only_the_runs_the_report_reads_are_shown(window):   # legs FF: old run, results without job_id
     assert [(b.segment, b.method) for b in window.blocks] == [("thighs", "dixon3pt"), ("thighs", "t2map_3exp")]
 
 
 def test_exam_without_run_opens_no_window(root, runs, tmp_path, dialogs):
-    window = qrw.QCReviewWindow(root, "NORUN", store=_store(tmp_path))
+    window = _open(root, tmp_path, "NORUN")
     assert window.top is None and window.blocks == []
     assert dialogs[-1][0] == "showinfo"
 
@@ -104,7 +115,7 @@ def test_validate_saves_one_validated_qc_per_filled_block(window, tmp_path, dial
 @pytest.mark.parametrize("answer", [True, False])
 def test_after_validation_the_report_is_offered(root, runs, tmp_path, dialogs, answer):
     asked = []
-    window = qrw.QCReviewWindow(root, EXAM, store=_store(tmp_path), on_validated=asked.append)
+    window = _open(root, tmp_path, on_validated=asked.append)
     _fill(_block(window, "thighs", "dixon3pt"))
     dialogs.answer = answer
     window._validate()
@@ -160,13 +171,13 @@ def test_muscle_errors_are_saved_with_the_qc(window, tmp_path):
 
 def test_draft_is_saved_then_resumed_then_replaced_by_the_validated_qc(root, runs, tmp_path, dialogs):
     store = _store(tmp_path)
-    first = qrw.QCReviewWindow(root, EXAM, store=store)
+    first = _open(root, tmp_path, store=store)
     _block(first, "thighs", "dixon3pt").map_decision.set(MapDecision.COMPLETE.value)
     first._save_drafts()
     [draft] = store.list_for_block(EXAM, "thighs", "dixon3pt")
     assert draft.status is ReviewStatus.DRAFT
 
-    second = qrw.QCReviewWindow(root, EXAM, store=store)
+    second = _open(root, tmp_path, store=store)
     block = _block(second, "thighs", "dixon3pt")
     assert block.map_decision.get() == MapDecision.COMPLETE.value   # entries filled back in
     block.seg_decision.set(SegmentationDecision.ACCEPTED.value)

@@ -7,6 +7,7 @@ It holds no QC rule itself.
 """
 
 import getpass
+import json
 import os
 import subprocess
 import tkinter as tk
@@ -19,6 +20,7 @@ from PIL import Image, ImageTk
 
 from adapters.file_qc_review_store import FileQCReviewStore
 from runner import job_store
+from runner.job_runner import RESULT_DIR
 from runner.qc_review import (
     GRADE_RULES,
     ErrorCounts,
@@ -87,6 +89,14 @@ def _block_title(segment, method):
 
 def _side_label(side):
     return dict(SIDE_CHOICES)[side]
+
+
+def _report_run_id(result_dir, exam_id, segment, method):
+    """job_id of the run whose results the report reads for this block.
+    None: no results, or results written before runs stamped their job_id (to rerun)."""
+    for path in sorted(Path(result_dir).glob(f"{exam_id}_*_{segment}_{method}_*.json")):
+        return json.loads(path.read_text(encoding="utf-8"))["metadata"].get("job_id")
+    return None
 
 
 class BlockForm:
@@ -388,22 +398,25 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, store=None, on_validated=None):
+    def __init__(self, parent, exam_id, store=None, on_validated=None, result_dir=RESULT_DIR):
         """`on_validated(exam_id)`: called after a validation if the user wants the report right away
-        (the main window generates it: this window knows nothing of the report)."""
+        (the main window generates it: this window knows nothing of the report).
+        `result_dir`: the results the report reads; a block is shown only for the run that produced them."""
         self.exam_id = exam_id
         self.on_validated = on_validated
         self.store = store if store is not None else FileQCReviewStore()
         self.author = getpass.getuser()
         self.started_at = datetime.now()
-        jobs = job_store.load_exam_jobs(exam_id)
-        runs = [(segment, method, job) for segment, method in BLOCKS
-                if (job := job_store.latest_ready_job(jobs, segment, method)) is not None]
+        jobs = {job.job_id: job for job in job_store.load_exam_jobs(exam_id)}
+        runs = []
+        for segment, method in BLOCKS:
+            job = jobs.get(_report_run_id(result_dir, exam_id, segment, method))
+            if job is not None:   # an older run, whose results the report doesn't read, isn't shown
+                runs.append((segment, method, job))
         self.blocks = []
-        if not runs:   # nothing processed for this exam: no empty window
+        if not runs:   # nothing the report could use: no empty window
             self.top = None
-            messagebox.showinfo("Contrôle qualité", f"Aucun run terminé pour l'examen {exam_id} : rien à contrôler.",
-                                parent=parent)
+            messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
             return
 
         self.top = tk.Toplevel(parent, class_="QCReview", bg=BG)

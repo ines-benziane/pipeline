@@ -187,12 +187,12 @@ class MainApp():
     def _on_generate_report(self):
         """Validate exam_id + report dir (main thread), then generate the report via the session."""
         exam_id = self._exam_id_entry.get().strip()
-        if not exam_id:
-            self._set_status("Missing field: Exam ID")
-            return
         report_dir = self._report_dir_entry.get().strip()
-        if not report_dir:
-            self._set_status("Missing field: Report output directory")
+        missing = [name for name, value in [("Exam ID", exam_id), ("Report output directory", report_dir)] if not value]
+        if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
+            self._set_status("Missing field: " + ", ".join(missing))
+            messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report.\n"
+                                   "A QC just validated is already saved.")
             return
 
         self._report_btn.config(state="disabled")
