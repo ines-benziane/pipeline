@@ -20,7 +20,6 @@ class ReportSession:
         self.on_done = on_done
         self.on_report_done = on_report_done
         self._current_section_label = ""
-        self._successful_sections = []
         progress.set_listener(self._on_announce)
 
     def _on_announce(self, text, level):
@@ -48,7 +47,6 @@ class ReportSession:
         threading.Thread(target=self._run_all_sync, args=(sections,), daemon=True).start()
 
     def _run_all_sync(self, sections):
-        self._successful_sections = []
         total = len(sections)
         for i, section in enumerate(sections, start=1):
             self._current_section_label = f"Section {i}/{total} ({section.display_name()})"
@@ -73,7 +71,6 @@ class ReportSession:
                 self.on_section_status(section, "error")
             else:
                 self.on_section_status(section, "done")
-                self._successful_sections.append(section)
 
         self._current_section_label = ""
         self.on_done(None)
@@ -83,13 +80,10 @@ class ReportSession:
         threading.Thread(target=self._generate_report_sync, args=(exam_id, report_dir), daemon=True).start()
 
     def _generate_report_sync(self, exam_id, report_dir):
-        sections = [section for section in self._successful_sections if section.exam_id() == exam_id]
-        # no run of this exam in this session (e.g. QC then report right after opening MuReport):
-        # default config, every block found in the results, like `pipeline report`
-        config = {"section": [section.config_entry() for section in sections]} if sections else None
+        # the report's blocks come from the files only (results + their QC), like `pipeline report`
         try:
             pdf_path = MedicalReportGenerator().generate(
-                [exam_id], RESULT_DIR, report_dir, lang="en", config=config,
+                [exam_id], RESULT_DIR, report_dir, lang="en", config=None,
             )
         except Exception as exc:
             self.on_report_done(f"{type(exc).__name__}: {exc}", None)

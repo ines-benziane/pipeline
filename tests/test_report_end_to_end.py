@@ -6,7 +6,7 @@ antecedent one year earlier (FF -8 points, T2 -3 ms) exercises the evolution dis
 Note: the legs Dixon of this exam has a known right-side water/fat swap (FF ~96 %); the test checks
 that the report shows exactly what the JSON contains, not that the value is clinically right (RES-001).
 
-The section config is the one the GUI builds (gui/sections.py, config_entry).
+No section config is passed: the report uses medical_report's default config.json, like the GUI and `pipeline report`.
 Values are checked in the HTML that weasyprint converts into the PDF (Medical_report.html).
 """
 
@@ -37,12 +37,6 @@ def _all_checked():
     return store_with_validated(EXAM_ID, BLOCKS)
 
 
-def _gui_config():
-    return {"section": [{"biomarker": bio, "section_name": "1slice", "segment": seg,
-                         "method": {method: "1.0"}, "version": None, "generate": False,
-                         "date": None, "acquisition": "1.0"} for bio, seg, method in SECTIONS]}
-
-
 def _exam(segment, method, date=EXAM_DATE):
     return json.loads((FIXTURES / f"{EXAM_ID}_{date}_{segment}_{method}_1.0_1.0.json").read_text(encoding="utf-8"))
 
@@ -69,7 +63,7 @@ def report(tmp_path_factory):
     out = tmp_path_factory.mktemp("report")
     store = _all_checked()
     pdf = MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=store).generate(
-        [EXAM_ID], FIXTURES, out, lang="fr", config=_gui_config())
+        [EXAM_ID], FIXTURES, out, lang="fr")
     html = (out / "Medical_report.html").read_text(encoding="utf-8")
     return pdf, html
 
@@ -89,6 +83,12 @@ def test_pdf_is_produced(report):
     pdf, _ = report
     assert pdf.read_bytes()[:5] == b"%PDF-"
     assert pdf.stat().st_size > 100_000
+
+
+def test_thighs_come_before_legs(report):
+    """Page order comes from the default config.json: thighs first."""
+    _, html = report
+    assert html.index("Repères anatomiques, cuisses") < html.index("Repères anatomiques, jambes")
 
 
 def test_exam_date_printed(report):
@@ -139,7 +139,7 @@ def test_report_produced_with_blank_identity_when_pacs_fails(tmp_path, capsys):
     """PACS unreachable or exam not found: the report is still produced, the identity fields are left blank
     to be filled in by hand, and the user is warned."""
     pdf = MedicalReportGenerator(identity_provider=_pacs_unreachable, qc_store=_all_checked()).generate(
-        [EXAM_ID], FIXTURES, tmp_path, lang="fr", config=_gui_config())
+        [EXAM_ID], FIXTURES, tmp_path, lang="fr")
     text = _text((tmp_path / "Medical_report.html").read_text(encoding="utf-8"))
 
     assert pdf.exists()
@@ -171,7 +171,7 @@ def test_height_and_weight_printed_in_the_header_when_known(tmp_path):
         (data / f.name).write_text(json.dumps(exam), encoding="utf-8")
 
     MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=_all_checked()).generate(
-        [EXAM_ID], data, tmp_path / "out", lang="fr", config=_gui_config())
+        [EXAM_ID], data, tmp_path / "out", lang="fr")
     text = _text((tmp_path / "out" / "Medical_report.html").read_text(encoding="utf-8"))
 
     assert "Taille : 1.68 m · Poids : 61 kg" in text
