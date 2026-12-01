@@ -19,14 +19,18 @@ from runner.qc_review_store import QCReviewStore
 class MemoryQCReviewStore(QCReviewStore):
     """QCReviewStore kept in a dict: same behaviour as the file store, no files."""
 
-    def __init__(self):
+    def __init__(self, report_runs=None):
         self.qcs = {}
+        self.report_runs = report_runs or {}   # (exam_id, segment, method) -> job_id of the results the report reads
 
     def save(self, qc):
         self.qcs[qc.qc_id] = qc
 
     def list_for_block(self, exam_id, segment, method):
         return [qc for qc in self.qcs.values() if (qc.exam_id, qc.segment, qc.method) == (exam_id, segment, method)]
+
+    def report_run_id(self, exam_id, segment, method):
+        return self.report_runs.get((exam_id, segment, method))
 
 
 def validated_qc(exam_id, segment, method, map_decision=MapDecision.COMPLETE, map_reason=None,

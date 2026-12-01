@@ -7,7 +7,6 @@ It holds no QC rule itself.
 """
 
 import getpass
-import json
 import os
 import subprocess
 import tkinter as tk
@@ -20,7 +19,6 @@ from PIL import Image, ImageTk
 
 from adapters.file_qc_review_store import FileQCReviewStore
 from runner import job_store
-from runner.job_runner import RESULT_DIR
 from runner.qc_review import (
     GRADE_RULES,
     ErrorCounts,
@@ -91,12 +89,26 @@ def _side_label(side):
     return dict(SIDE_CHOICES)[side]
 
 
-def _report_run_id(result_dir, exam_id, segment, method):
-    """job_id of the run whose results the report reads for this block.
-    None: no results, or results written before runs stamped their job_id (to rerun)."""
-    for path in sorted(Path(result_dir).glob(f"{exam_id}_*_{segment}_{method}_*.json")):
-        return json.loads(path.read_text(encoding="utf-8"))["metadata"].get("job_id")
-    return None
+def open_qc_review(parent, exam_id, store=None, on_validated=None):
+    """Open the QC window on the exam, or say there is nothing to check (then no window, returns None)."""
+    store = store if store is not None else FileQCReviewStore()
+    runs = runs_to_check(store, exam_id)
+    if not runs:
+        messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
+        return None
+    return QCReviewWindow(parent, exam_id, runs, store, on_validated)
+
+
+def runs_to_check(store, exam_id):
+    """(segment, method, job) of each block whose results the report reads.
+    An older run, or a block never processed, has nothing worth checking."""
+    jobs = {job.job_id: job for job in job_store.load_exam_jobs(exam_id)}
+    runs = []
+    for segment, method in BLOCKS:
+        job = jobs.get(store.report_run_id(exam_id, segment, method))
+        if job is not None:
+            runs.append((segment, method, job))
+    return runs
 
 
 class BlockForm:
@@ -398,26 +410,17 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, store=None, on_validated=None, result_dir=RESULT_DIR):
-        """`on_validated(exam_id)`: called after a validation if the user wants the report right away
-        (the main window generates it: this window knows nothing of the report).
-        `result_dir`: the results the report reads; a block is shown only for the run that produced them."""
+    def __init__(self, parent, exam_id, runs, store, on_validated=None):
+        """Opened through open_qc_review, which checks first that there is something to check.
+        `runs`: (segment, method, job) of each block shown, from runs_to_check.
+        `on_validated(exam_id)`: called after a validation if the user wants the report right away
+        (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
         self.on_validated = on_validated
-        self.store = store if store is not None else FileQCReviewStore()
+        self.store = store
         self.author = getpass.getuser()
         self.started_at = datetime.now()
-        jobs = {job.job_id: job for job in job_store.load_exam_jobs(exam_id)}
-        runs = []
-        for segment, method in BLOCKS:
-            job = jobs.get(_report_run_id(result_dir, exam_id, segment, method))
-            if job is not None:   # an older run, whose results the report doesn't read, isn't shown
-                runs.append((segment, method, job))
         self.blocks = []
-        if not runs:   # nothing the report could use: no empty window
-            self.top = None
-            messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
-            return
 
         self.top = tk.Toplevel(parent, class_="QCReview", bg=BG)
         self.top.title(f"MuReport · Contrôle qualité · {exam_id}")
@@ -425,7 +428,7 @@ class QCReviewWindow:
         self._build_header()
         body = tk.Frame(self.top, bg=BG, padx=12)
         body.pack(fill=tk.X)
-        for segment, method, job in runs:   # only the blocks that have a run: no block for what wasn't processed
+        for segment, method, job in runs:
             self.blocks.append(BlockForm(body, exam_id, segment, method, job,
                                          on_change=self._refresh_summary, on_copy=self._copy_into))
         self._build_summary()

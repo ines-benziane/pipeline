@@ -13,7 +13,7 @@ from methods.t2map_3exp import T2Map3ExpMethod
 from sections import SectionForm
 from session import ReportSession
 from widgets import make_shadow_button
-from qc_review_window import QCReviewWindow
+from qc_review_window import open_qc_review
 
 
 methods_registry.register(Dixon3ptMethod)
@@ -154,7 +154,7 @@ class MainApp():
         if not exam_id:
             self._set_status("Missing field: Exam ID")
             return
-        QCReviewWindow(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
+        open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
 
     def _on_manage(self):
         """Validate every section (main thread), then run them all via the session."""

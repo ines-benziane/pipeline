@@ -129,3 +129,15 @@ def test_qc_of_an_earlier_run_stays_with_that_run_only(store, tmp_path):
 def test_qc_of_a_run_without_results_is_an_error(store):
     with pytest.raises(QCReviewStoreError):
         store.save(replace(full_qc(), job_id="job_unknown"))
+
+
+def test_report_run_is_the_run_of_the_results_the_report_reads(store, tmp_path):
+    assert store.report_run_id("EX", "thighs", "dixon3pt") == "job_ff"
+    _write_run(tmp_path, "job_ff_rerun")
+    assert store.report_run_id("EX", "thighs", "dixon3pt") == "job_ff_rerun"
+    assert store.report_run_id("EX", "legs", "dixon3pt") is None          # never processed
+
+
+def test_results_written_before_job_id_have_no_report_run(store, tmp_path):
+    (tmp_path / "results" / _name(segment="legs")).write_text(json.dumps({"metadata": {"exam_id": "EX"}}), encoding="utf-8")
+    assert store.report_run_id("EX", "legs", "dixon3pt") is None

@@ -67,7 +67,7 @@ def _store(tmp_path):
 
 def _open(root, tmp_path, exam_id=EXAM, store=None, **kwargs):
     store = store if store is not None else _store(tmp_path)
-    return qrw.QCReviewWindow(root, exam_id, store=store, result_dir=tmp_path / "results", **kwargs)
+    return qrw.open_qc_review(root, exam_id, store=store, **kwargs)
 
 
 @pytest.fixture
@@ -95,8 +95,7 @@ def test_only_the_runs_the_report_reads_are_shown(window):   # legs FF: old run,
 
 
 def test_exam_without_run_opens_no_window(root, runs, tmp_path, dialogs):
-    window = _open(root, tmp_path, "NORUN")
-    assert window.top is None and window.blocks == []
+    assert _open(root, tmp_path, "NORUN") is None
     assert dialogs[-1][0] == "showinfo"
 
 

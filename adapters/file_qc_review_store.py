@@ -43,6 +43,10 @@ class FileQCReviewStore(QCReviewStore):
                 qcs.append(_qc_from_dict(qc_data))       # dict -> QCReview
         return qcs
 
+    def report_run_id(self, exam_id: str, segment: str, method: str) -> str | None:
+        paths = sorted(self.result_dir.glob(f"{exam_id}_*_{segment}_{method}_*.json"))
+        return _job_id_of(paths[0]) if paths else None
+
 def _job_id_of(path: Path) -> str | None:
     """The run that produced these results (None in results written before the job_id was recorded)."""
     data = json.loads(path.read_text(encoding="utf-8"))

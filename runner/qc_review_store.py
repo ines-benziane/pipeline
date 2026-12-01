@@ -21,3 +21,9 @@ class QCReviewStore(ABC):
     def list_for_block(self, exam_id: str, segment: str, method: str) -> list[QCReview]:
         """All the QCs kept for one block (exam x segment x method), in any order. Empty list if none."""
         ...
+
+    @abstractmethod
+    def report_run_id(self, exam_id: str, segment: str, method: str) -> str | None:
+        """job_id of the run whose results the report reads for this block: the run worth checking.
+        None if the block has no results, or results written before runs recorded their job_id."""
+        ...
