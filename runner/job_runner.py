@@ -15,7 +15,7 @@ from runner import job_store, methods_registry
 from runner.job import JobState
 from runner.progress import announce
 
-WORKDIR_ROOT = Path("workdirs")
+WORKDIR_ROOT = Path(__file__).resolve().parent.parent / "workdirs"
 RESULT_DIR = WORKDIR_ROOT / "results"
 
 log = logging.getLogger(__name__)
