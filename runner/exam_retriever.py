@@ -20,6 +20,13 @@ class SourceUnavailableError(ExamRetrieverError):
         super().__init__(f"Unavailable source : {reason}")
         self.reason = reason 
 
+class SeriesNotFoundError(ExamRetrieverError):
+    """Some requested series are not in the exam: nothing was retrieved."""
+    def __init__(self, exam_id, missing):
+        super().__init__(f"Series {', '.join(map(str, missing))} not found for exam {exam_id}")
+        self.exam_id = exam_id
+        self.missing = missing
+
 class IncompleteRetrievalError(ExamRetrieverError):
     """Exam retrieval incomplete."""
     def __init__(self, expected_series, received_series):
@@ -36,6 +43,7 @@ class DeidentificationError(ExamRetrieverError):
 class DeidentificationMode(Enum):
     ANONYMIZE = "anonymize"
     PSEUDONYMIZE = "pseudonymize"
+    CLINICAL = "clinical"
 
 @dataclass 
 class RetrievedSeries():
@@ -56,14 +64,17 @@ class ExamRetrievalResult():
 
 class ExamRetriever(ABC):
     @abstractmethod
-    def retrieve_exam(self, exam_id, destination_dir, *, mode, config=None) -> ExamRetrievalResult :
+    def retrieve_exam(self, exam_id, destination_dir, *, series=None, mode=DeidentificationMode.CLINICAL) -> ExamRetrievalResult :
         """
-        Retrieve exam's series, deidentifie, writes in destination_dir.
+        Retrieve the given series of the exam, de-identified according to `mode`, into destination_dir.
+        series: numbers of the series to retrieve; None retrieves the whole exam.
+        mode: an adapter may support only some modes; an unsupported one raises NotImplementedError.    
 
         Raises:
             ExamNotFoundError: exam_id does not match any known exam.
+            SeriesNotFoundError: a requested series is not in the exam (checked before any transfer).
             SourceUnavailableError: the exam data could not be reached.
-            IncompleteRetrievalError: some expected series were not received.
+            IncompleteRetrievalError: a requested series was not received.
             DeidentificationError: de-identification failed for at least one file.
         """
         ...

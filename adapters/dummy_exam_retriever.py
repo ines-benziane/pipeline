@@ -7,7 +7,7 @@ class DummyExamRetriever(ExamRetriever):
     def __init__(self, source_dir):
         self.source_dir = Path(source_dir)
 
-    def retrieve_exam(self, exam_id, destination_dir, *, mode, config=None):
+    def retrieve_exam(self, exam_id, destination_dir, *, series=None, mode=DeidentificationMode.CLINICAL):
         destination_dir = Path(destination_dir)
         shutil.copytree(self.source_dir, destination_dir, dirs_exist_ok=True)
         file_count = len(list(destination_dir.iterdir())) 

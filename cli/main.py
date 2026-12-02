@@ -106,7 +106,7 @@ def exams(exam_id, show_series, related_exams):
 @cli.command()
 @click.option("--exam-id", "-id", required=True, help="Exam of interest")
 @click.option ("--dest-dir", "-dir", required=True, help="Directory for retrieved dicoms")
-@click.option("--mode", "-m", type=click.Choice([m.value for m in DeidentificationMode]), required=True)
+@click.option("--mode", "-m", type=click.Choice([m.value for m in DeidentificationMode]), default="clinical")
 @click.option("--source-dir", "-sdir", required=True, help="Where the dummy takes the dicoms")
 @cli_barrier
 def retrieve(exam_id, dest_dir, mode, source_dir):
