@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from dicomstack import DicomStack
 from pathlib import Path
 from typing import Literal
 from mutools.io import volume
@@ -34,8 +35,9 @@ class QCUserDecisions:
 class RunContext:
     """Everything a method needs for one run, built by the runner from the job.
     Frozen: a method that needs different values (e.g. t2map calling dixon3pt)
-    makes a copy with dataclasses.replace instead of changing the caller's context."""
-    source_dir : str
+    makes a copy with dataclasses.replace instead of changing the caller's context.
+    images: the exam's images for this run (Series + Segmentation series), already loaded; the method never reads files """
+    images : DicomStack
     exam_id : str
     workdir : Path
     segment : str

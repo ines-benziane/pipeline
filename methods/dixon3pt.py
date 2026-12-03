@@ -17,7 +17,6 @@ from runner.errors import (
 from runner.method import Method, Result, QCCheckpoint, QCUserDecisions, RunContext
 from runner.progress import announce
 
-from dicomstack import DicomStack
 
 from mutools.fatwater.utils import make_mask, make_ffmap
 from mutools.fatwater.dixon import dixon_3pt
@@ -150,14 +149,14 @@ class Dixon3ptMethod(Method) :
         
     def run (self, ctx: RunContext):
         self._check_action(ctx.action)
-        stack = DicomStack(ctx.source_dir)
+        stack = ctx.images
         if ctx.exam_date :
                 stack = stack(SeriesNumber=ctx.series, StudyDate=ctx.exam_date)
         else :
                 stack = stack(SeriesNumber=ctx.series)
         if not stack :
             raise DicomSelectionError(
-                f"No DICOM series matching {ctx.series} in {ctx.source_dir}",
+                f"No DICOM series matching {ctx.series} for exam {ctx.exam_id}",
                 hint="check --series and --date",
             )
         exam_date = stack.single("StudyDate")
@@ -168,7 +167,7 @@ class Dixon3ptMethod(Method) :
             echo_times = info["echo_times"]
         except Exception as exc:
             raise DicomSelectionError(
-                f"Selected series in {ctx.source_dir} are not a readable 3-point Dixon acquisition"
+                f"Selected series for exam {ctx.exam_id} are not a readable 3-point Dixon acquisition"
             ) from exc
         if ctx.seg_series:
             announce("Dixon 3pt segmentation...", level=1)
@@ -188,7 +187,7 @@ class Dixon3ptMethod(Method) :
                     echo_times=echo_times,
                     **{f"echo_{i}": vol for i, vol in enumerate(volumes)},
                 )
-            raise DixonReconstructionError(f"Dixon 3pt reconstruction failed for {ctx.source_dir}") from exc
+            raise DixonReconstructionError(f"Dixon 3pt reconstruction failed for exam {ctx.exam_id}") from exc
         if ctx.action == "global-swap":
             water_map, fat_map = fat_map, water_map
         elif ctx.action == "swap-right" or ctx.action == "swap-left":

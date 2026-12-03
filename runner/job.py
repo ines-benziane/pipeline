@@ -24,7 +24,7 @@ def _new_job_id() -> str:
 @dataclass
 class Job:
     exam_id: str
-    source_dir: str
+    source_dir: str | None   # None: images from the PACS
     segment: str
     method_name: str
     series: list[int]

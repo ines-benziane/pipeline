@@ -1,5 +1,4 @@
 import pytest
-import yaml
 from pathlib import Path
 
 from runner.pipeline import run_pipeline
@@ -7,6 +6,7 @@ from runner.exam_catalog import AmbiguousExamError, ExamSummary, NoExamForPatien
 from runner.job import JobState
 from runner.method import Method, QCCheckpoint, Result
 from runner import job_store, methods_registry
+from image_helpers import fake_image_source_for
 
 
 class FakeCatalog:
@@ -73,11 +73,10 @@ def _isolate_disk(tmp_path, monkeypatch):
 
 
 def _run(tmp_path, *, method="fake", params=None, **overrides):
-    source_dir = tmp_path / "source"
-    source_dir.mkdir(exist_ok=True)
     kwargs = dict(
         catalog=FakeCatalog(),
-        source_dir=str(source_dir),
+        image_source_for=fake_image_source_for(),
+        source_dir=None,
         acquisition_id={"1.0": {"legs": None}},
         method=(method, params or {}),
         output_dir=tmp_path / "out",
@@ -110,18 +109,13 @@ def test_job_receives_parsed_inputs(tmp_path):
                                     "params": {"k": "v"}, "date": "20260112", "qc": "off"}
 
 
-def test_series_selection_written_to_source_dir(tmp_path):
-    """Les séries choisies sont tracées dans source_dir/series_selection.yml."""
-    _run(tmp_path, series=[17, 18])
+def test_nothing_is_written_in_the_source_folder(tmp_path):
+    """The input data is never touched (series_selection.yml is gone: the job file already records the series)."""
+    source = tmp_path / "source"
+    source.mkdir()
+    _run(tmp_path, source_dir=str(source))
 
-    written = yaml.safe_load((tmp_path / "source" / "series_selection.yml").read_text())
-    assert written == [17, 18]
-
-
-def test_no_series_writes_no_selection_file(tmp_path):
-    _run(tmp_path, series=None)
-
-    assert not (tmp_path / "source" / "series_selection.yml").exists()
+    assert list(source.iterdir()) == []
 
 
 def test_exam_resolved_from_patient_and_date(tmp_path):

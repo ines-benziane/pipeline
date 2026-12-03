@@ -1,0 +1,23 @@
+"""Port ImageSource: give the images of some series of an exam, ready for a method to compute on.
+The methods receive images, never a location: whether they come from the PACS or from a folder
+is the adapter's business (adapters/folder_image_source.py and the PACS one)."""
+
+from abc import ABC, abstractmethod
+
+from dicomstack import DicomStack
+
+from runner.exam_retriever import ExamNotFoundError, IncompleteRetrievalError, SeriesNotFoundError  # noqa: F401 (raised by the adapters)
+
+
+class ImageSource(ABC):
+    @abstractmethod
+    def load(self, exam_id, series) -> DicomStack:
+        """Images of the given series of the exam, already loaded (nothing left to read once returned).
+        series: numbers of the series a run needs (its Series + Segmentation series).
+
+        Raises:
+            ExamNotFoundError: exam_id does not match any known exam.
+            SeriesNotFoundError: a requested series is not in the exam.
+            IncompleteRetrievalError: a requested series could not be received.
+        """
+        ...

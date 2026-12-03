@@ -6,6 +6,7 @@ import pytest
 from click.testing import CliRunner
 
 from cli import main as cli_main
+from image_helpers import write_series
 from qc_helpers import store_with_validated
 from runner.pipeline import PipelineOutcome
 
@@ -83,7 +84,18 @@ def test_process_defaults(run, captured):
     assert (captured["qc"], captured["seg_series"], captured["action"], captured["debug"], captured["ext_seg"]) ==         ("off", None, None, False, None)
 
 
-@pytest.mark.parametrize("missing", ["-e", "-sd", "-m", "-a", "-od", "-s"])
+def test_process_without_source_dir_retrieves_from_the_pacs(run, captured):
+    """No -sd: no folder is passed, the images will come from the PACS (image_source_for(None))."""
+    i = PROCESS.index("-sd")
+    result = run(*(PROCESS[:i] + PROCESS[i + 2:]))
+
+    assert result.exit_code == 0, result.output
+    assert captured["source_dir"] is None
+    assert type(captured["image_source_for"](None)).__name__ == "RetrievedImageSource"
+    assert type(captured["image_source_for"]("dicoms")).__name__ == "FolderImageSource"
+
+
+@pytest.mark.parametrize("missing", ["-e", "-m", "-a", "-od", "-s"])
 def test_process_refuses_missing_required_option(run, captured, missing):
     """FONC-001 (command line side): a missing mandatory field blocks the run and is named."""
     i = PROCESS.index(missing)
@@ -133,8 +145,9 @@ def test_missing_source_folder_is_reported_as_an_input_error(run, isolated_store
 
 
 def test_process_end_to_end_with_dummy_method(run, isolated_store, tmp_path):
-    """Integration: CLI -> pipeline -> job -> method -> result file, nothing mocked but the method."""
-    (tmp_path / "dicoms").mkdir()
+    """Integration: CLI -> pipeline -> job -> images from the folder -> method -> result file, nothing mocked but the method."""
+    for number in (17, 18):
+        write_series(tmp_path / "dicoms", number)
     result = run("process", "-e", "EXAM001", "-sd", str(tmp_path / "dicoms"), "-m", "dummy",
                  "-a", "legs::1.0", "-od", str(tmp_path / "out"), "-s", "17,18")
 

@@ -3,6 +3,7 @@ Synthetic folders with the Matlab layout: roi.hdr / roi.img (Analyze) + labels_<
 
 import numpy as np
 import pytest
+from dicomstack import DicomStack
 
 from methods.dixon3pt import Dixon3ptMethod
 from methods.external_segmentation import read_external_segmentation
@@ -108,7 +109,7 @@ def test_dixon_uses_the_external_roi_instead_of_museg(tmp_path, monkeypatch):
     """With ext_seg set, the automatic segmentation (MuSeg-AI) is never called."""
     method = Dixon3ptMethod()
     monkeypatch.setattr(method, "segmentation", lambda *a, **k: pytest.fail("MuSeg-AI called"))
-    ctx = RunContext(source_dir="s", exam_id="E", workdir=tmp_path, segment="legs", series=[17, 18],
+    ctx = RunContext(images=DicomStack(), exam_id="E", workdir=tmp_path, segment="legs", series=[17, 18],
                      ext_seg=_roi_folder(tmp_path))
 
     rois, labels, exam_date = method._segment(ctx, [_reference()], "20260112")

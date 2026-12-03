@@ -8,6 +8,7 @@ from runner.errors import MethodNotFoundError
 from runner.job import Job, JobState
 from runner.method import Method, Result
 from runner.job_runner import run_job
+from image_helpers import fake_image_source_for
 
 
 class NotAutoValidMethod(Method):
@@ -62,12 +63,12 @@ def test_job_reaches_results_ready(isolated_workdirs):
     methods_registry.register(DummyMethod)
     job = Job(job_id="test001", exam_id="exam_test", segment="legs", method_name="dummy",
               series="13, 14", source_dir="testeuh")
-    run_job(job, output_dir=isolated_workdirs / "out")
+    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for())
     assert job.state is JobState.RESULTS_READY
 
 
 def test_job_reaches_suspended(isolated_workdirs):
     methods_registry.register(NotAutoValidMethod)
     job = Job(job_id="test002", exam_id="exam_test", segment="legs", method_name="not_auto_valid", series="13,14", source_dir="test_00")
-    run_job(job, output_dir=isolated_workdirs / "out")
+    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for())
     assert job.state is JobState.SUSPENDED

@@ -6,6 +6,7 @@ import inspect
 
 import numpy as np
 import pytest
+from dicomstack import DicomStack
 
 from methods.dixon3pt import Dixon3ptMethod, MODEL_BY_SEGMENT
 from methods.t2map_3exp import T2Map3ExpMethod
@@ -17,7 +18,7 @@ METHODS = [Dixon3ptMethod, T2Map3ExpMethod]
 
 
 def _ctx(tmp_path, **overrides):
-    kwargs = dict(source_dir=str(tmp_path), exam_id="E", workdir=tmp_path / "wd", segment="legs", series=[17, 18])
+    kwargs = dict(images=DicomStack(str(tmp_path)), exam_id="E", workdir=tmp_path / "wd", segment="legs", series=[17, 18])
     kwargs.update(overrides)
     return RunContext(**kwargs)
 
@@ -25,7 +26,7 @@ def _ctx(tmp_path, **overrides):
 @pytest.mark.parametrize("method_class", METHODS)
 def test_run_accepts_the_runner_call(method_class):
     """job_runner calls run(ctx) with a single RunContext."""
-    inspect.signature(method_class().run).bind(RunContext(source_dir="s", exam_id="E", workdir="w",
+    inspect.signature(method_class().run).bind(RunContext(images=DicomStack(), exam_id="E", workdir="w",
                                                           segment="legs", series=[17, 18]))
 
 

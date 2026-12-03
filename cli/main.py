@@ -22,6 +22,7 @@ from runner.resume import resume_pipeline
 from runner.parsing import parse_series, parse_acquisition, parse_method
 
 from adapters.dummy_exam_catalog import DummyExamCatalog
+from adapters.image_sources import image_source_for
 from adapters.dummy_exam_retriever import DummyExamRetriever
 from adapters.file_result_index import FileResultIndex
 
@@ -118,7 +119,7 @@ def retrieve(exam_id, dest_dir, mode, source_dir):
 
 @cli.command()
 @click.option("--exam-id", "-e", required=True)
-@click.option("--source-dir", "-sd",  required=True, help="Folder with the dicom ")
+@click.option("--source-dir", "-sd", help="Folder with the DICOM files; without it, the series are retrieved from the PACS")
 @click.option("--method", "-m", required=True, help="Method name plus optional colon-separated params. Example: --method dixon3pt:param1:param2")
 @click.option("--acquisition-id", "-a", required=True, help="Acquisition parameters.Usage: segment:side:acquisition")
 @click.option("--output-dir", "-od", required=True, help="Fodler where the files (medical report, qc report or else) will be stored.")
@@ -145,6 +146,7 @@ def process(exam_id, source_dir, method, acquisition_id, output_dir, series, lan
         # # result_index=FileResultIndex(),
         # report_generator=MedicalReportGenerator(),
         catalog=DummyExamCatalog(),
+        image_source_for=image_source_for,
         # with_antecedent=with_antecedent,
         source_dir=source_dir,
         # mode=DeidentificationMode(mode),
@@ -182,6 +184,7 @@ def process(exam_id, source_dir, method, acquisition_id, output_dir, series, lan
 def resume(job_id,  decision_status, output_dir, quality_check, comment, tag, debug, action):
     result = resume_pipeline(
         job_id=job_id,
+        image_source_for=image_source_for,
         output_dir=output_dir,
         decision_status=decision_status,
         qc=quality_check,

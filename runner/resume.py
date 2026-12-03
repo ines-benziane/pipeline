@@ -5,7 +5,7 @@ from runner.job_runner import run_job
 from runner.method import QCUserDecisions
 
 
-def resume_pipeline(job_id, output_dir, decision_status, qc,
+def resume_pipeline(job_id, output_dir, decision_status, qc, image_source_for,
                     tag=None, comment=None, debug=False, action=None):
     """Go on with a job after a QC pause.
 
@@ -27,4 +27,4 @@ def resume_pipeline(job_id, output_dir, decision_status, qc,
         comment=comment,
         action=action,
     )
-    return run_job(job, output_dir, debug=debug, decision=decision, action=action)
+    return run_job(job, output_dir, image_source_for, debug=debug, decision=decision, action=action)

@@ -30,7 +30,9 @@ def make_qc_dir(output_dir, job_id: str) -> Path:
     qc_dir.mkdir(parents=True, exist_ok=True)
     return qc_dir
 
-def run_job(job, output_dir, debug=False, decision=None, action=None) :
+def run_job(job, output_dir, image_source_for, debug=False, decision=None, action=None) :
+    """image_source_for(source_dir) -> ImageSource: where the images of the job come from (chosen outside the
+    runner, see adapters/image_sources.py). Asked again at every run, so a correction gets the images anew."""
     if action and decision is not None:
         decision.decision_status="pending"
     method = methods_registry.get(job.method_name)
@@ -57,7 +59,8 @@ def run_job(job, output_dir, debug=False, decision=None, action=None) :
                                               exam_id=job.exam_id, qc=job.qc, qc_dir=job.qc_dir, decision=decision,
                                               debug=debug, multicenter=job.multicenter, seg_series=job.seg_series)
         else:
-            ctx = RunContext(source_dir=job.source_dir, exam_id=job.exam_id, workdir=job.workdir,
+            images = image_source_for(job.source_dir).load(job.exam_id, list(job.series) + list(job.seg_series or []))
+            ctx = RunContext(images=images, exam_id=job.exam_id, workdir=job.workdir,
                              segment=job.segment, series=job.series, qc=job.qc, params=job.method_params,
                              exam_date=job.exam_date, qc_dir=job.qc_dir, decision=decision, debug=debug,
                              action=action, multicenter=job.multicenter, seg_series=job.seg_series, ext_seg=job.ext_seg)

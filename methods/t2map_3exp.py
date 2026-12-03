@@ -5,7 +5,6 @@ import numpy as np
 from mutools.io import volume
 from mutools.utils.interpolate import interpolate_roi
 
-from dicomstack import DicomStack
 
 from methods.dixon3pt import Dixon3ptMethod, MODEL_BY_SEGMENT
 from methods.get_results.getresults import getresults
@@ -76,14 +75,14 @@ class T2Map3ExpMethod(Method):
 
     def run (self, ctx: RunContext) :
         self._check_action(ctx.action)
-        stack = DicomStack(ctx.source_dir)
+        stack = ctx.images
         if ctx.exam_date :
             stack = stack(SeriesNumber=ctx.series, StudyDate=ctx.exam_date)
         else :
             stack = stack(SeriesNumber=ctx.series)
         if not stack:
             raise DicomSelectionError(
-                f"No DICOM series matching {ctx.series} in {ctx.source_dir}",
+                f"No DICOM series matching {ctx.series} for exam {ctx.exam_id}",
                 hint="check --series and --date",
             )
         exam_date = stack.single("StudyDate")
@@ -94,7 +93,7 @@ class T2Map3ExpMethod(Method):
             echo_times = info["echo_times"]
         except Exception as exc:
             raise DicomSelectionError(
-                f"Selected series in {ctx.source_dir} are not a readable T2map acquisition"
+                f"Selected series for exam {ctx.exam_id} are not a readable T2map acquisition"
             ) from exc
         roi=clusterize(volumes)
         announce("T2 mapping...", level=1)
@@ -113,7 +112,7 @@ class T2Map3ExpMethod(Method):
                     ctx.workdir,
                     roi=roi,
                     **{f"echo_{i}": v for i, v in enumerate(volumes)})
-            raise T2MappingError(f"T2 mapping reconstruction failed for {ctx.source_dir}") from exc
+            raise T2MappingError(f"T2 mapping reconstruction failed for exam {ctx.exam_id}") from exc
 
         # results["t2map"]/"t2cint"/"ffmap" come out of fit() as raw ndarrays (utils.fillvolume),
         # with no geometry (no .spacing/.origin/.transform). The segmentation ROI comes from a

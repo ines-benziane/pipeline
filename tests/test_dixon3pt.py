@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from dicomstack import DicomStack
 
 from methods.dixon3pt import Dixon3ptMethod
 from runner.method import RunContext
@@ -26,7 +27,7 @@ def _muscles_by_key(muscles):
 
 @pytest.mark.skipif(not SOURCE_DIR.is_dir(), reason=f"golden DICOM data missing: {SOURCE_DIR}")
 def test_dixon3pt_matches_golden_reference(tmp_path):
-    result = Dixon3ptMethod().run(RunContext(source_dir=str(SOURCE_DIR), exam_id="CL2LD260112", workdir=tmp_path,
+    result = Dixon3ptMethod().run(RunContext(images=DicomStack(str(SOURCE_DIR)), exam_id="CL2LD260112", workdir=tmp_path,
                                              segment="legs", series=LEGS_SERIES))
     produced = json.loads(Path(result.results).read_text(encoding="utf-8"))
     golden = json.loads(FIXTURE.read_text(encoding="utf-8"))
