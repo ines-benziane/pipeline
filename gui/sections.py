@@ -61,7 +61,6 @@ class SectionForm:
         """Return an error string if required fields are missing, else None."""
         required = {
             "Exam ID": self.exam_id_entry,
-            "Source directory": self.source_dir_entry,
             "Method": self.method_entry,
             "Acquisition ID": self.acquisition_id_entry,
             "Output directory": self.output_dir_entry,
@@ -75,7 +74,7 @@ class SectionForm:
     def to_kwargs(self):
         """Read this section's fields into run_pipeline kwargs."""
         return dict(
-            source_dir=self.source_dir_entry.get().strip(),
+            source_dir=self.get_value(self.source_dir_entry) or None,   # empty: images from the PACS
             acquisition_id=parse_acquisition(self.get_value(self.acquisition_id_entry)),
             method=parse_method(self.method_entry.get().strip()),
             output_dir=self.output_dir_entry.get().strip(),
@@ -105,6 +104,7 @@ class SectionForm:
         if path:
             entry.delete(0, tk.END)
             entry.insert(0, path)
+            entry.config(fg="black")   # the grey placeholder colour would stay otherwise
 
     def _add_placeholder(self, entry, text):
         """Show `text` in grey until the user types something (Tkinter has no native placeholder)."""
@@ -176,6 +176,7 @@ class SectionForm:
 
         self.exam_id_entry = add_entry(0, "Exam ID")
         self.source_dir_entry = add_entry(0, "Source directory", browse=True)
+        self._add_placeholder(self.source_dir_entry, "empty = PACS")
         self.method_entry = add_entry(0, "Method", list(methods_registry.list_methods().keys()))
         self.acquisition_id_entry = add_entry(0, "Acquisition ID")
         self._add_placeholder(self.acquisition_id_entry, "segment:side:acquisition")
