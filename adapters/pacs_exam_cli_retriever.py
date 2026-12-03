@@ -37,7 +37,9 @@ class PacsExamCliRetriever(ExamRetriever) :
         result = self.finder.search_data(SearchCriteria(level="SERIES", patient_id=exam_id))
         if not result:
             raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
-        return {int(ds.SeriesNumber): ds for ds in result}
+        # some objects stored with the exam have no series number (structured reports, presentation states,
+        # screenshots): they are not images a method can use and cannot be asked for, so they are left out
+        return {int(ds.SeriesNumber): ds for ds in result if getattr(ds, "SeriesNumber", None) not in (None, "")}
     
     def _transfer(self, wanted, destination_dir):
         """C-MOVE of the wanted series, each file anonymized in memory on reception, then sorted into

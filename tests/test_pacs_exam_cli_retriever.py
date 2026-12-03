@@ -138,6 +138,18 @@ def test_only_clinical_mode_is_implemented(tmp_path, mode):
     assert find.asked == []                                           # refused before asking the PACS
 
 
+def test_objects_without_a_series_number_are_ignored(tmp_path):
+    """Seen on the station: Telemis also lists objects with an empty SeriesNumber (e.g. a structured report)."""
+    class FindWithAReport(FakeFind):
+        def search_data(self, criteria):
+            return super().search_data(criteria) + [SimpleNamespace(SeriesNumber=None, SeriesDescription="SR",
+                                                                     StudyInstanceUID="study-1", SeriesInstanceUID="uid-sr")]
+    move = fake_move()
+    _retriever(move, FindWithAReport()).retrieve_exam(EXAM, tmp_path)
+
+    assert move.created[0].moved == ["uid-15", "uid-18", "uid-19"]   # the whole exam, without the numberless object
+
+
 def test_the_pacs_is_asked_for_the_series_of_the_exam(tmp_path):
     find = FakeFind()
     _retriever(fake_move(), find).retrieve_exam(EXAM, tmp_path, series=[18])
