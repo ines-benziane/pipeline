@@ -3,8 +3,8 @@ without saying where they are kept. The window and the report generator only kno
 
 from abc import ABC, abstractmethod
 
-from runner.errors import PipelineError
-from runner.qc_review import QCReview
+from runner.domain.errors import PipelineError
+from runner.domain.qc_review import QCReview
 
 
 class QCReviewStoreError(PipelineError):

@@ -14,7 +14,7 @@ import pytest
 from dicomstack import DicomStack
 
 from methods.dixon3pt import Dixon3ptMethod
-from runner.method import RunContext
+from runner.domain.method import RunContext
 
 FIXTURE = Path(__file__).parent / "fixtures" / "dixon3pt_golden.json"
 SOURCE_DIR = Path(__file__).parent.parent / "golden_tests" / "dixon" / "CL2LD260112"

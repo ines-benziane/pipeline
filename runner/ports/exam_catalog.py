@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from runner.errors import PipelineError
+from runner.domain.errors import PipelineError
 
 
 class ExamCatalogError(PipelineError):

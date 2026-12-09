@@ -9,7 +9,7 @@ from datetime import datetime
 import pytest
 
 from adapters.file_qc_review_store import FileQCReviewStore
-from runner.qc_review import (
+from runner.domain.qc_review import (
     ErrorCounts,
     Grade,
     MapCheck,
@@ -21,7 +21,7 @@ from runner.qc_review import (
     SegmentationDecision,
     Side,
 )
-from runner.qc_review_store import QCReviewStoreError
+from runner.ports.qc_review_store import QCReviewStoreError
 
 
 def full_qc():

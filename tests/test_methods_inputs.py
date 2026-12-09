@@ -11,8 +11,8 @@ from dicomstack import DicomStack
 from methods.dixon3pt import Dixon3ptMethod, MODEL_BY_SEGMENT
 from methods.t2map_3exp import T2Map3ExpMethod
 from mutools.io.volume import asvolume
-from runner.errors import DicomSelectionError, UnknownSegmentError
-from runner.method import RunContext
+from runner.domain.errors import DicomSelectionError, UnknownSegmentError
+from runner.domain.method import RunContext
 
 METHODS = [Dixon3ptMethod, T2Map3ExpMethod]
 

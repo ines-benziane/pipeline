@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from runner.errors import JobNotFoundError
-from runner.job import Job, JobState
+from runner.domain.errors import JobNotFoundError
+from runner.domain.job import Job, JobState
 
 JOBS_DIR = Path(__file__).resolve().parent.parent / "workdirs" / "jobs"
 

@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from runner import job_store
-from runner.errors import JobNotFoundError
-from runner.job import Job, JobState
+from runner.domain.errors import JobNotFoundError
+from runner.domain.job import Job, JobState
 
 
 def _job(**overrides):

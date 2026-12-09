@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 from runner import job_store, methods_registry
-from runner.errors import JobNotFoundError
-from runner.job import Job, JobState
-from runner.resume import resume_pipeline
+from runner.domain.errors import JobNotFoundError
+from runner.domain.job import Job, JobState
+from runner.application.resume import resume_pipeline
 from tests.test_job_runner import RecordingMethod
 from image_helpers import fake_image_source_for
 

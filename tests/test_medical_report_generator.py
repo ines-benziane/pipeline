@@ -5,8 +5,8 @@ import pytest
 from adapters import medical_report_generator as mrg
 from adapters.medical_report_generator import MedicalReportGenerator
 from qc_helpers import store_with_validated, validated_qc
-from runner.qc_review import MapDecision, SegmentationDecision
-from runner.report_generator import NoPDFGeneratedError, NoSectionAfterQCError
+from runner.domain.qc_review import MapDecision, SegmentationDecision
+from runner.ports.report_generator import NoPDFGeneratedError, NoSectionAfterQCError
 
 
 def _exam(exam_id, segment, method, date="2026-01-12", job_id="default"):

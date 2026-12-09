@@ -1,10 +1,10 @@
 import pytest
 from pathlib import Path
 
-from runner.pipeline import run_pipeline
-from runner.exam_catalog import AmbiguousExamError, ExamSummary, NoExamForPatientError
-from runner.job import JobState
-from runner.method import Method, QCCheckpoint, Result
+from runner.application.pipeline import run_pipeline
+from runner.ports.exam_catalog import AmbiguousExamError, ExamSummary, NoExamForPatientError
+from runner.domain.job import JobState
+from runner.domain.method import Method, QCCheckpoint, Result
 from runner import job_store, methods_registry
 from image_helpers import fake_image_source_for
 
@@ -65,9 +65,9 @@ def _register_fake_methods():
 def _isolate_disk(tmp_path, monkeypatch):
     """Empêche run_job/job_store d'écrire dans les vrais workdirs."""
     results_dir = tmp_path / "results"
-    monkeypatch.setattr("runner.job_runner.RESULT_DIR", results_dir)
-    monkeypatch.setattr("runner.pipeline.RESULT_DIR", results_dir)
-    monkeypatch.setattr("runner.job_runner.WORKDIR_ROOT", tmp_path / "workdirs")
+    monkeypatch.setattr("runner.application.job_runner.RESULT_DIR", results_dir)
+    monkeypatch.setattr("runner.application.pipeline.RESULT_DIR", results_dir)
+    monkeypatch.setattr("runner.application.job_runner.WORKDIR_ROOT", tmp_path / "workdirs")
     monkeypatch.setattr("runner.job_store.JOBS_DIR", tmp_path / "jobs")
     return results_dir
 

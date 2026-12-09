@@ -7,8 +7,8 @@ from pathlib import Path
 
 from dicomstack import DicomStack
 
-from runner.exam_retriever import ExamRetriever
-from runner.image_source import ImageSource
+from runner.ports.exam_retriever import ExamRetriever
+from runner.ports.image_source import ImageSource
 
 
 class RetrievedImageSource(ImageSource):

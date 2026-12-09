@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from methods.dixon3pt import Dixon3ptMethod
-from runner.errors import SwapLegsError
+from runner.domain.errors import SwapLegsError
 
 RIGHT, LEFT = slice(1, 3), slice(7, 9)   # image columns i of each leg
 

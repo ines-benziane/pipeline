@@ -1,4 +1,4 @@
-from runner.exam_retriever import ExamRetriever, ExamRetrievalResult, RetrievedSeries, DeidentificationMode
+from runner.ports.exam_retriever import ExamRetriever, ExamRetrievalResult, RetrievedSeries, DeidentificationMode
 from pathlib import Path
 import shutil
 from datetime import datetime

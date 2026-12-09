@@ -1,4 +1,4 @@
-from runner.exam_catalog import ExamCatalog, ExamSummary, SeriesSummary
+from runner.ports.exam_catalog import ExamCatalog, ExamSummary, SeriesSummary
 
 class DummyExamCatalog(ExamCatalog) :
     def find_exams(self, patient_name):

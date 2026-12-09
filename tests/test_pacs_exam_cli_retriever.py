@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from adapters.pacs_exam_cli_retriever import KEEP, PacsExamCliRetriever
-from runner.exam_retriever import (DeidentificationMode, ExamNotFoundError, IncompleteRetrievalError,
+from runner.ports.exam_retriever import (DeidentificationMode, ExamNotFoundError, IncompleteRetrievalError,
                                    SeriesNotFoundError)
 
 EXAM = "CL0TEST"

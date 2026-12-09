@@ -3,11 +3,12 @@ from pathlib import Path
 import pytest
 
 from methods.dummy import DummyMethod
-from runner import job_runner, job_store, methods_registry
-from runner.errors import MethodNotFoundError
-from runner.job import Job, JobState
-from runner.method import Method, Result
-from runner.job_runner import run_job
+from runner import job_store, methods_registry
+from runner.application import job_runner
+from runner.domain.errors import MethodNotFoundError
+from runner.domain.job import Job, JobState
+from runner.domain.method import Method, Result
+from runner.application.job_runner import run_job
 from image_helpers import fake_image_source_for
 
 

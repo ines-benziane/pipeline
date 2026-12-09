@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from runner.method import Method, Result, RunContext
+from runner.domain.method import Method, Result, RunContext
 from runner.progress import announce
 
 FIXTURE = Path(__file__).parent.parent / "tests" / "fixtures" / "exam_sample.json"

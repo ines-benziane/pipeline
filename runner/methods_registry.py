@@ -1,4 +1,4 @@
-from runner.errors import MethodNotFoundError
+from runner.domain.errors import MethodNotFoundError
 
 _REGISTRY: dict[str, type] = {}
 

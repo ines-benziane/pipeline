@@ -8,7 +8,7 @@ from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
 
 from adapters.retrieved_image_source import RetrievedImageSource
-from runner.exam_retriever import ExamRetriever, SeriesNotFoundError
+from runner.ports.exam_retriever import ExamRetriever, SeriesNotFoundError
 
 EXAM = "CL0TEST"
 

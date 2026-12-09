@@ -3,8 +3,8 @@ cannot be used. The methods receive the same images as from the PACS."""
 
 from dicomstack import DicomStack
 
-from runner.image_source import ImageSource
-from runner.exam_retriever import SeriesNotFoundError
+from runner.ports.image_source import ImageSource
+from runner.ports.exam_retriever import SeriesNotFoundError
 
 
 class FolderImageSource(ImageSource):

@@ -3,11 +3,11 @@ from pathlib import Path
 from typing import Literal
 
 
-from runner import messages
-from runner.exam_catalog import AmbiguousExamError, NoExamForPatientError
-from runner.job import Job, JobState
-from runner.job_runner import RESULT_DIR, run_job
-from runner.method import QCUserDecisions
+from runner.application import messages
+from runner.ports.exam_catalog import AmbiguousExamError, NoExamForPatientError
+from runner.domain.job import Job, JobState
+from runner.application.job_runner import RESULT_DIR, run_job
+from runner.domain.method import QCUserDecisions
 
 @dataclass
 class PipelineOutcome:

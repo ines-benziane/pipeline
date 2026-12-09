@@ -4,7 +4,7 @@ Run files are written in a temporary JOBS_DIR."""
 import pytest
 
 from runner import job_store
-from runner.job import Job, JobState
+from runner.domain.job import Job, JobState
 
 
 def make_job(job_id, segment="thighs", method="dixon3pt", state=JobState.RESULTS_READY):

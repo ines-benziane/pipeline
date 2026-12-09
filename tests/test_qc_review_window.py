@@ -10,8 +10,8 @@ import pytest
 from adapters.file_qc_review_store import FileQCReviewStore
 from gui import qc_review_window as qrw
 from runner import job_store
-from runner.job import Job, JobState
-from runner.qc_review import Grade, MapDecision, MuscleError, ReviewStatus, SegmentationDecision, Side
+from runner.domain.job import Job, JobState
+from runner.domain.qc_review import Grade, MapDecision, MuscleError, ReviewStatus, SegmentationDecision, Side
 
 EXAM = "EXQC"
 

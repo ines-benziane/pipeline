@@ -1,5 +1,5 @@
-from runner.result_index import ResultIndex
-from runner.job_runner import RESULT_DIR
+from runner.ports.result_index import ResultIndex
+from runner.application.job_runner import RESULT_DIR
 
 
 class FileResultIndex(ResultIndex):

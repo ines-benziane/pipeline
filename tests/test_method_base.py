@@ -3,7 +3,7 @@
 import pytest
 
 from runner import methods_registry
-from runner.method import Method, QCCheckpoint
+from runner.domain.method import Method, QCCheckpoint
 
 
 class StagedMethod(Method):

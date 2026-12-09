@@ -7,14 +7,14 @@ import numpy as np
 
 from scipy import ndimage
 
-from runner.errors import (
+from runner.domain.errors import (
     DicomSelectionError,
     DixonReconstructionError,
     SegmentationError,
     UnknownSegmentError,
     SwapLegsError,
 )
-from runner.method import Method, Result, QCCheckpoint, QCUserDecisions, RunContext
+from runner.domain.method import Method, Result, QCCheckpoint, QCUserDecisions, RunContext
 from runner.progress import announce
 
 

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from runner.errors import PipelineError
+from runner.domain.errors import PipelineError
 
 
 class ReportGenerationError(PipelineError):

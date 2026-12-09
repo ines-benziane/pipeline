@@ -10,12 +10,12 @@ from pathlib import Path
 from mutools.io import volume
 from mutools import io
 
-from runner.method import Result, QCCheckpoint, RunContext
+from runner.domain.method import Result, QCCheckpoint, RunContext
 from runner import job_store, methods_registry
-from runner.job import JobState
+from runner.domain.job import JobState
 from runner.progress import announce
 
-WORKDIR_ROOT = Path(__file__).resolve().parent.parent / "workdirs"
+WORKDIR_ROOT = Path(__file__).resolve().parents[2] / "workdirs"   # runner/application/ -> repo root
 RESULT_DIR = WORKDIR_ROOT / "results"
 
 log = logging.getLogger(__name__)

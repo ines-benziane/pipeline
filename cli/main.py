@@ -13,12 +13,12 @@ from methods.dixon3pt import Dixon3ptMethod
 from methods.t2map_3exp import T2Map3ExpMethod
 
 from runner import methods_registry
-from runner.errors import PipelineError
-from runner.job import Job, JobState
-from runner.job_runner import run_job, RESULT_DIR
-from runner.exam_retriever import DeidentificationMode
-from runner.pipeline import run_pipeline
-from runner.resume import resume_pipeline
+from runner.domain.errors import PipelineError
+from runner.domain.job import Job, JobState
+from runner.application.job_runner import run_job, RESULT_DIR
+from runner.ports.exam_retriever import DeidentificationMode
+from runner.application.pipeline import run_pipeline
+from runner.application.resume import resume_pipeline
 from runner.parsing import parse_series, parse_acquisition, parse_method
 
 from adapters.dummy_exam_catalog import DummyExamCatalog

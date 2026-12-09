@@ -8,7 +8,7 @@ import numpy as np
 from mutools import io
 from mutools.io import volume
 
-from runner.errors import ExternalSegmentationError, UnknownSegmentError
+from runner.domain.errors import ExternalSegmentationError, UnknownSegmentError
 
 LABELS_FILE_BY_SEGMENT = {"legs": "labels_leg.txt", "thighs": "labels_thigh.txt"}
 NOT_MUSCLES = {"TIBIA", "FIBULA", "FEMUR"}

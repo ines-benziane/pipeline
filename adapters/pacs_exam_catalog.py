@@ -2,7 +2,7 @@
 #   __init__(finder)                  → le Find à utiliser (un faux dans les tests)
 #   find_related_exams(exam_id):
 #      1. C-FIND STUDY sur patient_id=exam_id      → nom + date de naissance (bruts, avec ^)
-#         aucun résultat     → ExamNotFoundError (existe déjà dans runner/exam_catalog.py)
+#         aucun résultat     → ExamNotFoundError (existe déjà dans runner/ports/exam_catalog.py)
 #         identités différentes → AmbiguousExamError (existe aussi)
 #      2. C-FIND STUDY sur patient_name=ce nom brut → toutes les études de ce nom
 #      3. garder celles qui ont la même date de naissance, sauf l'examen lui-même
@@ -12,7 +12,7 @@
 from dicom.config.server_config import TelemisConfig
 from dicom.services.find import Find
 from dicom.services.search_criteria import SearchCriteria
-from runner.exam_catalog import AmbiguousExamError, ExamCatalog, ExamNotFoundError, ExamSummary
+from runner.ports.exam_catalog import AmbiguousExamError, ExamCatalog, ExamNotFoundError, ExamSummary
 
 
 class PacsExamCatalog(ExamCatalog):

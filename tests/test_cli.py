@@ -8,7 +8,7 @@ from click.testing import CliRunner
 from cli import main as cli_main
 from image_helpers import write_series
 from qc_helpers import store_with_validated
-from runner.pipeline import PipelineOutcome
+from runner.application.pipeline import PipelineOutcome
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -1,4 +1,4 @@
-"""Tests of the pure core of the QC review (runner/qc_review.py): grade, check_complete,
+"""Tests of the pure core of the QC review (runner/domain/qc_review.py): grade, check_complete,
 latest_validated, section_plan, copy_entries. No file, no window: QCs are built by hand."""
 
 from dataclasses import replace
@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from runner.qc_review import (
+from runner.domain.qc_review import (
     GRADE_RULES,
     ErrorCounts,
     Grade,

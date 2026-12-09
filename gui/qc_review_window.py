@@ -1,7 +1,7 @@
 """QC review window. One block per results file of the exam (segment x method), each with a map part, a
 segmentation part and optional per-muscle errors; one QC is saved per block.
 
-The window only calls the QC core (runner/qc_review.py: grade, check_complete, section_plan, copy_entries),
+The window only calls the QC core (runner/domain/qc_review.py: grade, check_complete, section_plan, copy_entries),
 the QC store (save, list_for_block) and the run lookup (job_store: the run each block checks).
 It holds no QC rule itself.
 """
@@ -19,7 +19,7 @@ from PIL import Image, ImageTk
 
 from adapters.file_qc_review_store import FileQCReviewStore
 from runner import job_store
-from runner.qc_review import (
+from runner.domain.qc_review import (
     GRADE_RULES,
     ErrorCounts,
     Grade,
@@ -38,7 +38,7 @@ from runner.qc_review import (
     grade,
     section_plan,
 )
-from runner.qc_review_store import QCReviewStoreError
+from runner.ports.qc_review_store import QCReviewStoreError
 
 PRIMARY = "#2c3e50"   # same colours as gui/mureport.py
 BG = "#f5f6f8"

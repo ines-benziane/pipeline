@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from runner import job_store, methods_registry
-from runner.job import Job, JobState
-from runner.job_runner import run_job
-from runner.method import Method, QCCheckpoint, Result
+from runner.domain.job import Job, JobState
+from runner.application.job_runner import run_job
+from runner.domain.method import Method, QCCheckpoint, Result
 from image_helpers import IMAGES, fake_image_source_for
 
 SOURCES = fake_image_source_for()

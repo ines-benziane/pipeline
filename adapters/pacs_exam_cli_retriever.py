@@ -9,7 +9,7 @@ from dicom.config.server_config import TelemisConfig
 from dicom.services.find import Find
 from dicom.services.move import Move
 from dicom.services.search_criteria import SearchCriteria
-from runner.exam_retriever import (DeidentificationMode, ExamNotFoundError, ExamRetrievalResult, ExamRetriever,
+from runner.ports.exam_retriever import (DeidentificationMode, ExamNotFoundError, ExamRetrievalResult, ExamRetriever,
                                    IncompleteRetrievalError, RetrievedSeries, SeriesNotFoundError)
 from pynetdicom import evt
 from dicom.config.user_config import UserConfig

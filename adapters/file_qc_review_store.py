@@ -5,10 +5,10 @@ from pathlib import Path
 from datetime import datetime
 from enum import Enum
 from dataclasses import asdict
-from runner.job_runner import  RESULT_DIR, WORKDIR_ROOT
-from runner.qc_review import (QCReview, ReviewStatus, MapCheck, MapDecision, SegmentationCheck, ErrorCounts,
+from runner.application.job_runner import  RESULT_DIR, WORKDIR_ROOT
+from runner.domain.qc_review import (QCReview, ReviewStatus, MapCheck, MapDecision, SegmentationCheck, ErrorCounts,
                               MuscleError, Side, Grade, SegmentationDecision)
-from runner.qc_review_store import QCReviewStore, QCReviewStoreError
+from runner.ports.qc_review_store import QCReviewStore, QCReviewStoreError
 
 
 class FileQCReviewStore(QCReviewStore):

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from runner.errors import PipelineError
+from runner.domain.errors import PipelineError
 
 class ResultIndexError(PipelineError):
     """Base class for all result index failures."""

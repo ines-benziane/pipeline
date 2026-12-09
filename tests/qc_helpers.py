@@ -3,7 +3,7 @@ so these tests first give the report a store holding validated QCs (in memory: t
 
 from datetime import datetime
 
-from runner.qc_review import (
+from runner.domain.qc_review import (
     ErrorCounts,
     Grade,
     MapCheck,
@@ -13,7 +13,7 @@ from runner.qc_review import (
     SegmentationCheck,
     SegmentationDecision,
 )
-from runner.qc_review_store import QCReviewStore
+from runner.ports.qc_review_store import QCReviewStore
 
 
 class MemoryQCReviewStore(QCReviewStore):

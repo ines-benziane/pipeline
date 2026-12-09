@@ -8,9 +8,9 @@ import threading
 from adapters.dummy_exam_catalog import DummyExamCatalog
 from adapters.medical_report_generator import MedicalReportGenerator
 from runner import progress
-from runner.errors import PipelineError
-from runner.job_runner import RESULT_DIR
-from runner.pipeline import run_pipeline
+from runner.domain.errors import PipelineError
+from runner.application.job_runner import RESULT_DIR
+from runner.application.pipeline import run_pipeline
 from adapters.image_sources import image_source_for
 
 

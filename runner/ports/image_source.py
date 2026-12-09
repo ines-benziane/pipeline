@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 
 from dicomstack import DicomStack
 
-from runner.exam_retriever import ExamNotFoundError, IncompleteRetrievalError, SeriesNotFoundError  # noqa: F401 (raised by the adapters)
+from runner.ports.exam_retriever import ExamNotFoundError, IncompleteRetrievalError, SeriesNotFoundError  # noqa: F401 (raised by the adapters)
 
 
 class ImageSource(ABC):

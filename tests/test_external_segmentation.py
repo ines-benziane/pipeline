@@ -9,8 +9,8 @@ from methods.dixon3pt import Dixon3ptMethod
 from methods.external_segmentation import read_external_segmentation
 from mutools import io
 from mutools.io import volume
-from runner.errors import ExternalSegmentationError, UnknownSegmentError
-from runner.method import RunContext
+from runner.domain.errors import ExternalSegmentationError, UnknownSegmentError
+from runner.domain.method import RunContext
 
 SHAPE, SPACING, ORIGIN = (8, 6, 4), (1.0, 1.0, 5.0), (-10.0, -5.0, -20.0)
 LABELS = {0: "Clear Label", 1: "NOISE", 2: "S_FAT", 6: "TIBIA_R", 8: "TA_R", 9: "TP_R",

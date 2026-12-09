@@ -9,9 +9,9 @@ from mutools.utils.interpolate import interpolate_roi
 from methods.dixon3pt import Dixon3ptMethod, MODEL_BY_SEGMENT
 from methods.get_results.getresults import getresults
 
-from runner.method import Method, Result, QCCheckpoint, QCUserDecisions, RunContext
+from runner.domain.method import Method, Result, QCCheckpoint, QCUserDecisions, RunContext
 from runner.progress import announce
-from runner.errors import (
+from runner.domain.errors import (
     DicomSelectionError,
     T2MappingError,
 )

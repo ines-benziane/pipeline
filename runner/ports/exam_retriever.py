@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 from datetime import datetime
 
-from runner.errors import PipelineError
+from runner.domain.errors import PipelineError
 
 class ExamRetrieverError(PipelineError):
     """Base class for all retrieval failures."""

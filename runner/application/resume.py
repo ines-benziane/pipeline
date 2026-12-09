@@ -1,8 +1,8 @@
 from dataclasses import replace
 
 from runner import job_store
-from runner.job_runner import run_job
-from runner.method import QCUserDecisions
+from runner.application.job_runner import run_job
+from runner.domain.method import QCUserDecisions
 
 
 def resume_pipeline(job_id, output_dir, decision_status, qc, image_source_for,

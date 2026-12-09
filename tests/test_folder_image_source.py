@@ -5,7 +5,7 @@ from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
 
 from adapters.folder_image_source import FolderImageSource
-from runner.exam_retriever import SeriesNotFoundError
+from runner.ports.exam_retriever import SeriesNotFoundError
 
 
 def _write_series(folder, number, n_images=2):
