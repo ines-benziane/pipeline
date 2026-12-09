@@ -180,3 +180,72 @@ def test_height_and_weight_printed_in_the_header_when_known(tmp_path):
 def test_no_height_or_weight_line_when_unknown(report):
     """The fixtures have no height nor weight: nothing printed (no empty "Taille :")."""
     assert "Taille :" not in _text(report[1]) and "Poids :" not in _text(report[1])
+
+
+# --- doctor's notes in the report
+
+def _notes(tmp_path, *blocks):
+    """A note store holding, for each (segment, method, text, n_images), a note with n images."""
+    from datetime import datetime
+    from PIL import Image
+    from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
+    from runner.domain.doctor_note import DoctorNote, NoteImage
+
+    store = FileDoctorNoteStore(tmp_path / "notes")
+    for segment, method, text, n_images in blocks:
+        names = []
+        for i in range(n_images):
+            picture = tmp_path / f"{segment}{method}{i}.png"
+            Image.new("RGB", (30, 20), (10 * i, 80, 160)).save(picture)
+            names.append(store.add_image(EXAM_ID, segment, method, str(picture)))
+        store.save(DoctorNote(EXAM_ID, segment, method, text, tuple(NoteImage(n, f"Légende {n}") for n in names),
+                              None, "dr", datetime(2026, 12, 9)))
+    return store
+
+
+def _report_with_notes(tmp_path, notes, blocks=BLOCKS):
+    out = tmp_path / "out"
+    MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=store_with_validated(EXAM_ID, blocks),
+                           note_store=notes).generate([EXAM_ID], FIXTURES, out, lang="fr")
+    return (out / "Medical_report.html").read_text(encoding="utf-8")
+
+
+def test_a_note_appears_under_its_section_with_its_images(tmp_path):
+    html = _report_with_notes(tmp_path, _notes(tmp_path, ("thighs", "dixon3pt", "NOTE CUISSES FF < 5 %", 2)))
+    text = _text(html)
+
+    assert "Commentaire additionnel du médecin" in text
+    assert "NOTE CUISSES FF &lt; 5 %" in html                                  # as written, escaped
+    assert html.count('class="doctor-note"') == 1
+    assert len(re.findall(r'<img src="data:image/png;base64,', html.split('class="doctor-note"')[1])) >= 2
+    assert "Légende 1.png" in text and "Légende 2.png" in text
+    # under the thighs FF section: after its title, before the thighs T2 one
+    position = html.index('class="doctor-note"')
+    assert html.index("Fraction de graisse (FF), cuisses") < position < html.index("T2 de l'eau musculaire, cuisses")
+
+
+def test_a_note_of_a_block_removed_by_the_qc_appears_under_no_result(tmp_path):
+    kept = [b for b in BLOCKS if b != ("thighs", "t2map_3exp")]
+    html = _report_with_notes(tmp_path, _notes(tmp_path, ("thighs", "t2map_3exp", "NOTE CUISSES T2", 0)), kept)
+
+    after = html[html.index("NOTE CUISSES T2") - 3000:html.index("NOTE CUISSES T2")]
+    assert "Pas de résultat pour cet examen." in _text(after)
+
+
+def test_a_note_of_a_segment_with_no_section_still_appears(tmp_path):
+    thighs_only = [b for b in BLOCKS if b[0] == "thighs"]
+    html = _report_with_notes(tmp_path, _notes(tmp_path, ("legs", "dixon3pt", "NOTE JAMBES FF", 1)), thighs_only)
+    text = _text(html)
+
+    assert "NOTE JAMBES FF" in text
+    assert text.index("Fraction de graisse (FF), jambes") < text.index("NOTE JAMBES FF")
+    assert "Pas de résultat pour cet examen." in text
+
+
+def test_no_note_no_block(tmp_path):
+    assert 'class="doctor-note"' not in _report_with_notes(tmp_path, _notes(tmp_path))
+
+
+def test_a_note_names_its_section_in_case_it_falls_on_the_next_page(tmp_path):
+    text = _text(_report_with_notes(tmp_path, _notes(tmp_path, ("thighs", "dixon3pt", "NOTE", 0))))
+    assert "Commentaire additionnel du médecin · Fraction de graisse (FF), cuisses" in text

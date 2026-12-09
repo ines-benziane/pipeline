@@ -150,3 +150,38 @@ def test_antecedent_without_validated_qc_is_left_out_of_the_comparison(tmp_path,
     _generate(tmp_path, monkeypatch, [_section("thighs", "dixon3pt", [unchecked_ant, checked_ant])], store)
 
     assert pdf_input["sections"][0].antecedents == [checked_ant]
+
+
+# --- doctor's notes
+
+def _note_store_with(tmp_path, segment, method, text, n_images=0):
+    from datetime import datetime
+    from PIL import Image
+    from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
+    from runner.domain.doctor_note import DoctorNote, NoteImage
+
+    store = FileDoctorNoteStore(tmp_path / "notes")
+    names = []
+    for i in range(n_images):
+        picture = tmp_path / f"p{i}.png"
+        Image.new("RGB", (20, 10)).save(picture)
+        names.append(store.add_image("E2E001", segment, method, str(picture)))
+    store.save(DoctorNote("E2E001", segment, method, text, tuple(NoteImage(n, f"cap {n}") for n in names),
+                          None, "dr", datetime(2026, 12, 9)))
+    return store
+
+
+def test_doctor_notes_are_keyed_by_segment_and_biomarker_with_encoded_images(tmp_path):
+    store = _note_store_with(tmp_path, "legs", "t2map_3exp", "Note jambes T2.", n_images=2)
+
+    notes = mrg.MedicalReportGenerator()._doctor_notes(store, "E2E001")
+
+    assert list(notes) == ["legs/T2"]
+    assert notes["legs/T2"]["text"] == "Note jambes T2."
+    assert [i["caption"] for i in notes["legs/T2"]["images"]] == ["cap 1.png", "cap 2.png"]
+    assert all(i["src"].startswith("data:image/png;base64,") for i in notes["legs/T2"]["images"])
+
+
+def test_no_note_no_entry(tmp_path):
+    from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
+    assert mrg.MedicalReportGenerator()._doctor_notes(FileDoctorNoteStore(tmp_path), "E2E001") == {}

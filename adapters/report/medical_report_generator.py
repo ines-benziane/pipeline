@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 
 from medical_report.interface.orchestrator import get_exam
@@ -7,11 +8,21 @@ from runner.domain.qc_review import SectionFate, latest_validated, section_plan
 
 from runner.ports.report_generator import NoPDFGeneratedError, NoResultsFoundError, NoSectionAfterQCError, ReportGenerator
 from adapters.storage.file_qc_review_store import FileQCReviewStore
+from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
+
+BLOCKS = [("thighs", "dixon3pt", "FF"), ("thighs", "t2map_3exp", "T2"),
+          ("legs", "dixon3pt", "FF"), ("legs", "t2map_3exp", "T2")]
+
+# the four blocks of a report, with the biomarker medical_report knows them by
+BLOCKS = [("thighs", "dixon3pt", "FF"), ("thighs", "t2map_3exp", "T2"),
+          ("legs", "dixon3pt", "FF"), ("legs", "t2map_3exp", "T2")]
+
 
 class MedicalReportGenerator(ReportGenerator):
-    def __init__(self, identity_provider=fetch_identity, qc_store=None):
+    def __init__(self, identity_provider=fetch_identity, qc_store=None, note_store=None):
         self.identity_provider = identity_provider
         self.qc_store = qc_store   # None: the QCs are read in the results JSON of data_dir (see generate)
+        self.note_store = note_store
 
     def generate(self, exam_ids, data_dir, output_dir, *, lang="en", config=None) -> Path:
         data_dir = Path(data_dir)
@@ -23,6 +34,7 @@ class MedicalReportGenerator(ReportGenerator):
         if not exams:
             raise NoResultsFoundError(exam_ids[0], data_dir)
         qc_store = self.qc_store if self.qc_store is not None else FileQCReviewStore(result_dir=data_dir)
+        note_store = self.note_store if self.note_store is not None else FileDoctorNoteStore()
         exams, removed = self._apply_qc(exams, qc_store)
         if removed:
             print(f"Warning: sections removed by the QC (not checked or rejected): {', '.join(removed)}")
@@ -36,7 +48,8 @@ class MedicalReportGenerator(ReportGenerator):
             print(f"Warning: patient identity not found ({error}). Fill in the name and birth date by hand in the report.")
         pdf_path = output_dir / OUTPUT_FILE
         pdf_path.unlink(missing_ok=True)
-        create_pdf(exams, output_dir=output_dir, output_name=OUTPUT_FILE, lang=lang, patient_identity=identity)
+        create_pdf(exams, output_dir=output_dir, output_name=OUTPUT_FILE, lang=lang, patient_identity=identity,
+                   doctor_notes=self._doctor_notes(note_store, exam_ids[0]))
         if not pdf_path.exists():
             raise NoPDFGeneratedError(exam_ids[0], pdf_path)
 
@@ -68,6 +81,26 @@ class MedicalReportGenerator(ReportGenerator):
             section.antecedents = antecedents
             kept.append(section)
         return kept, removed
+
+    def _doctor_notes(self, note_store, exam_id):
+        """The doctor's notes of the exam, ready for the report: {"<segment>/<biomarker>": {"text", "images"}}.
+        Every block counts, even one removed by the QC: the report then prints the note under 'no result'."""
+        notes = {}
+        for segment, method, biomarker in BLOCKS:
+            note = note_store.load_note(exam_id, segment, method)
+            if note is None:
+                continue
+            notes[f"{segment}/{biomarker}"] = {
+                "text": note.text,
+                "images": [{"src": _data_uri(note_store.image_path(note, image)), "caption": image.caption}
+                           for image in note.images],
+            }
+        return notes
+
+
+def _data_uri(path):
+    """The image file as a data URI: the PDF carries it, nothing to fetch outside."""
+    return "data:image/png;base64," + base64.b64encode(Path(path).read_bytes()).decode()
 
      # Un fichier du même nom peut déjà traîner dans output_dir (run précédent). On le
 # supprime avant l'appel pour que "pdf_path.exists()" ci-dessous signifie bien
