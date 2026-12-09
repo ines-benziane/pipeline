@@ -14,6 +14,7 @@ from sections import SectionForm
 from session import ReportSession
 from widgets import make_shadow_button
 from qc_review_window import open_qc_review
+from doctor_note_window import open_doctor_note_window
 
 
 methods_registry.register(Dixon3ptMethod)
@@ -130,6 +131,10 @@ class MainApp():
             report_frame, text="Contrôle qualité", command=self._on_qc_review,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT, padx=(12, 0))
+        tk.Button(
+            report_frame, text="Note du médecin", command=self._on_doctor_note,
+            bg="#e4e6e9", fg=PRIMARY, relief="flat",
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         report_container, self._report_btn = make_shadow_button(
             self.root, "Generate report", self._on_generate_report,
@@ -155,6 +160,14 @@ class MainApp():
             self._set_status("Missing field: Exam ID")
             return
         open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
+
+    def _on_doctor_note(self):
+        """Open the doctor's note window on the exam typed in the Exam ID field."""
+        exam_id = self._exam_id_entry.get().strip()
+        if not exam_id:
+            self._set_status("Missing field: Exam ID")
+            return
+        open_doctor_note_window(self.root, exam_id)
 
     def _on_manage(self):
         """Validate every section (main thread), then run them all via the session."""
