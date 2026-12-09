@@ -1,10 +1,9 @@
-"""Job (state carrier) and job_store (persistence used to resume after QC or a crash)."""
+"""Job (state carrier) and its file store (persistence used to resume after QC or a crash)."""
 
 from pathlib import Path
 
 import pytest
 
-from runner import job_store
 from runner.domain.errors import JobNotFoundError
 from runner.domain.job import Job, JobState
 
@@ -43,7 +42,7 @@ def test_invalid_qc_mode_rejected():
         _job(qc="maybe")
 
 
-def test_store_round_trip_keeps_every_field(isolated_store, tmp_path):
+def test_store_round_trip_keeps_every_field(job_store, tmp_path):
     """A resumed job must come back exactly as it was saved."""
     job = _job(
         state=JobState.SUSPENDED,
@@ -62,6 +61,6 @@ def test_store_round_trip_keeps_every_field(isolated_store, tmp_path):
     assert job_store.load(job.job_id) == job
 
 
-def test_load_unknown_job_raises(isolated_store):
+def test_load_unknown_job_raises(job_store):
     with pytest.raises(JobNotFoundError):
         job_store.load("no-such-job")

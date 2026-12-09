@@ -5,7 +5,8 @@ from runner.application.pipeline import run_pipeline
 from runner.ports.exam_catalog import AmbiguousExamError, ExamSummary, NoExamForPatientError
 from runner.domain.job import JobState
 from runner.domain.method import Method, QCCheckpoint, Result
-from runner import job_store, methods_registry
+from runner import methods_registry
+from adapters.file_job_store import FileJobStore
 from image_helpers import fake_image_source_for
 
 
@@ -68,7 +69,6 @@ def _isolate_disk(tmp_path, monkeypatch):
     monkeypatch.setattr("runner.application.job_runner.RESULT_DIR", results_dir)
     monkeypatch.setattr("runner.application.pipeline.RESULT_DIR", results_dir)
     monkeypatch.setattr("runner.application.job_runner.WORKDIR_ROOT", tmp_path / "workdirs")
-    monkeypatch.setattr("runner.job_store.JOBS_DIR", tmp_path / "jobs")
     return results_dir
 
 
@@ -76,6 +76,7 @@ def _run(tmp_path, *, method="fake", params=None, **overrides):
     kwargs = dict(
         catalog=FakeCatalog(),
         image_source_for=fake_image_source_for(),
+        job_store=FileJobStore(tmp_path / "jobs"),
         source_dir=None,
         acquisition_id={"1.0": {"legs": None}},
         method=(method, params or {}),
@@ -97,7 +98,7 @@ def test_happy_path_with_exam_id(tmp_path, _isolate_disk):
     assert outcome.exam_id == "EXAM001"
     assert catalog.calls == []
     assert (_isolate_disk / "fake_result.json").exists()
-    assert job_store.load(outcome.job_id).state is JobState.RESULTS_READY
+    assert FileJobStore(tmp_path / "jobs").load(outcome.job_id).state is JobState.RESULTS_READY
 
 
 def test_job_receives_parsed_inputs(tmp_path):
@@ -158,7 +159,7 @@ def test_qc_checkpoint_suspends(tmp_path, _isolate_disk):
     assert outcome.status == "suspended"
     assert outcome.checkpoint == "stage1"
     assert outcome.qc_dir is not None and Path(outcome.qc_dir).is_dir()
-    assert job_store.load(outcome.job_id).state is JobState.SUSPENDED
+    assert FileJobStore(tmp_path / "jobs").load(outcome.job_id).state is JobState.SUSPENDED
     assert not _isolate_disk.exists() or not any(_isolate_disk.iterdir())
 
 
@@ -174,6 +175,6 @@ def test_failing_method_produces_no_result(tmp_path, _isolate_disk):
     with pytest.raises(RuntimeError):
         _run(tmp_path, method="fake_crash")
 
-    jobs = [job_store.load(p.stem) for p in (tmp_path / "jobs").glob("*.json")]
+    jobs = [FileJobStore(tmp_path / "jobs").load(p.stem) for p in (tmp_path / "jobs").glob("*.json")]
     assert [j.state for j in jobs] == [JobState.FAILED]
     assert not _isolate_disk.exists() or not any(_isolate_disk.iterdir())

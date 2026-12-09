@@ -11,7 +11,7 @@ from mutools.io import volume
 from mutools import io
 
 from runner.domain.method import Result, QCCheckpoint, RunContext
-from runner import job_store, methods_registry
+from runner import methods_registry
 from runner.domain.job import JobState
 from runner.progress import announce
 
@@ -30,9 +30,10 @@ def make_qc_dir(output_dir, job_id: str) -> Path:
     qc_dir.mkdir(parents=True, exist_ok=True)
     return qc_dir
 
-def run_job(job, output_dir, image_source_for, debug=False, decision=None, action=None) :
+def run_job(job, output_dir, image_source_for, job_store, debug=False, decision=None, action=None) :
     """image_source_for(source_dir) -> ImageSource: where the images of the job come from (chosen outside the
-    runner, see adapters/image_sources.py). Asked again at every run, so a correction gets the images anew."""
+    runner, see adapters/image_sources.py). Asked again at every run, so a correction gets the images anew.
+    job_store: where the job and its state are kept (port JobStore)."""
     if action and decision is not None:
         decision.decision_status="pending"
     method = methods_registry.get(job.method_name)

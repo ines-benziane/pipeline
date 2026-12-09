@@ -22,6 +22,7 @@ from runner.application.resume import resume_pipeline
 from runner.parsing import parse_series, parse_acquisition, parse_method
 
 from adapters.dummy_exam_catalog import DummyExamCatalog
+from adapters.file_job_store import FileJobStore
 from adapters.image_sources import image_source_for
 from adapters.dummy_exam_retriever import DummyExamRetriever
 from adapters.file_result_index import FileResultIndex
@@ -147,6 +148,7 @@ def process(exam_id, source_dir, method, acquisition_id, output_dir, series, lan
         # report_generator=MedicalReportGenerator(),
         catalog=DummyExamCatalog(),
         image_source_for=image_source_for,
+        job_store=FileJobStore(),
         # with_antecedent=with_antecedent,
         source_dir=source_dir,
         # mode=DeidentificationMode(mode),
@@ -185,6 +187,7 @@ def resume(job_id,  decision_status, output_dir, quality_check, comment, tag, de
     result = resume_pipeline(
         job_id=job_id,
         image_source_for=image_source_for,
+        job_store=FileJobStore(),
         output_dir=output_dir,
         decision_status=decision_status,
         qc=quality_check,

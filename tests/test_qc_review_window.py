@@ -9,7 +9,7 @@ import pytest
 
 from adapters.file_qc_review_store import FileQCReviewStore
 from gui import qc_review_window as qrw
-from runner import job_store
+from adapters.file_job_store import FileJobStore
 from runner.domain.job import Job, JobState
 from runner.domain.qc_review import Grade, MapDecision, MuscleError, ReviewStatus, SegmentationDecision, Side
 
@@ -42,10 +42,10 @@ def dialogs(monkeypatch):
 
 
 @pytest.fixture
-def runs(tmp_path, monkeypatch):
+def runs(tmp_path):
     """Thighs FF and T2 have a finished run (job + results in its folder + copy for the report).
     Legs FF only has an old run, finished before runs stamped their job_id: the report doesn't read it."""
-    monkeypatch.setattr(job_store, "JOBS_DIR", tmp_path / "jobs")
+    job_store = FileJobStore(tmp_path / "jobs")
     job_store.save(Job(exam_id=EXAM, source_dir="src", segment="legs", method_name="dixon3pt", series=[1],
                        state=JobState.RESULTS_READY, job_id=f"{EXAM}-20261110-090000-cccc"))
     (tmp_path / "results").mkdir(parents=True)
@@ -67,7 +67,7 @@ def _store(tmp_path):
 
 def _open(root, tmp_path, exam_id=EXAM, store=None, **kwargs):
     store = store if store is not None else _store(tmp_path)
-    return qrw.open_qc_review(root, exam_id, store=store, **kwargs)
+    return qrw.open_qc_review(root, exam_id, store=store, job_store=FileJobStore(tmp_path / "jobs"), **kwargs)
 
 
 @pytest.fixture

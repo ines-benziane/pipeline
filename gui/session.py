@@ -11,6 +11,7 @@ from runner import progress
 from runner.domain.errors import PipelineError
 from runner.application.job_runner import RESULT_DIR
 from runner.application.pipeline import run_pipeline
+from adapters.file_job_store import FileJobStore
 from adapters.image_sources import image_source_for
 
 
@@ -54,7 +55,8 @@ class ReportSession:
             self.on_section_status(section, "running")
             try:
                 kwargs = section.to_kwargs()
-                result = run_pipeline(catalog=DummyExamCatalog(), image_source_for=image_source_for, **kwargs)
+                result = run_pipeline(catalog=DummyExamCatalog(), image_source_for=image_source_for,
+                                      job_store=FileJobStore(), **kwargs)
             except PipelineError as exc:
                 self.on_section_status(section, "error")
                 self._current_section_label = ""

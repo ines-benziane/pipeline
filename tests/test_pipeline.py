@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from methods.dummy import DummyMethod
-from runner import job_store, methods_registry
+from runner import methods_registry
 from runner.application import job_runner
 from runner.domain.errors import MethodNotFoundError
 from runner.domain.job import Job, JobState
@@ -35,7 +35,6 @@ class NotAutoValidMethod(Method):
 def isolated_workdirs(tmp_path, monkeypatch):
     monkeypatch.setattr(job_runner, "WORKDIR_ROOT", tmp_path / "workdirs")
     monkeypatch.setattr(job_runner, "RESULT_DIR", tmp_path / "workdirs" / "results")
-    monkeypatch.setattr(job_store, "JOBS_DIR", tmp_path / "workdirs" / "jobs")
     return tmp_path
 
 
@@ -60,16 +59,16 @@ def test_method_without_run_is_rejected():
         IncompleteMethod()
 
 
-def test_job_reaches_results_ready(isolated_workdirs):
+def test_job_reaches_results_ready(isolated_workdirs, job_store):
     methods_registry.register(DummyMethod)
     job = Job(job_id="test001", exam_id="exam_test", segment="legs", method_name="dummy",
               series="13, 14", source_dir="testeuh")
-    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for())
+    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for(), job_store=job_store)
     assert job.state is JobState.RESULTS_READY
 
 
-def test_job_reaches_suspended(isolated_workdirs):
+def test_job_reaches_suspended(isolated_workdirs, job_store):
     methods_registry.register(NotAutoValidMethod)
     job = Job(job_id="test002", exam_id="exam_test", segment="legs", method_name="not_auto_valid", series="13,14", source_dir="test_00")
-    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for())
+    run_job(job, output_dir=isolated_workdirs / "out", image_source_for=fake_image_source_for(), job_store=job_store)
     assert job.state is JobState.SUSPENDED

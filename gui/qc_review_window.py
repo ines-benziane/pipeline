@@ -2,7 +2,7 @@
 segmentation part and optional per-muscle errors; one QC is saved per block.
 
 The window only calls the QC core (runner/domain/qc_review.py: grade, check_complete, section_plan, copy_entries),
-the QC store (save, list_for_block) and the run lookup (job_store: the run each block checks).
+the QC store (save, list_for_block, report_run_id) and the job store (the runs of the exam).
 It holds no QC rule itself.
 """
 
@@ -18,7 +18,7 @@ from tkinter import messagebox, ttk
 from PIL import Image, ImageTk
 
 from adapters.file_qc_review_store import FileQCReviewStore
-from runner import job_store
+from adapters.file_job_store import FileJobStore
 from runner.domain.qc_review import (
     GRADE_RULES,
     ErrorCounts,
@@ -89,17 +89,18 @@ def _side_label(side):
     return dict(SIDE_CHOICES)[side]
 
 
-def open_qc_review(parent, exam_id, store=None, on_validated=None):
+def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None):
     """Open the QC window on the exam, or say there is nothing to check (then no window, returns None)."""
     store = store if store is not None else FileQCReviewStore()
-    runs = runs_to_check(store, exam_id)
+    job_store = job_store if job_store is not None else FileJobStore()
+    runs = runs_to_check(store, job_store, exam_id)
     if not runs:
         messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
         return None
     return QCReviewWindow(parent, exam_id, runs, store, on_validated)
 
 
-def runs_to_check(store, exam_id):
+def runs_to_check(store, job_store, exam_id):
     """(segment, method, job) of each block whose results the report reads.
     An older run, or a block never processed, has nothing worth checking."""
     jobs = {job.job_id: job for job in job_store.load_exam_jobs(exam_id)}

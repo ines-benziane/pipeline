@@ -1,11 +1,10 @@
 from dataclasses import replace
 
-from runner import job_store
 from runner.application.job_runner import run_job
 from runner.domain.method import QCUserDecisions
 
 
-def resume_pipeline(job_id, output_dir, decision_status, qc, image_source_for,
+def resume_pipeline(job_id, output_dir, decision_status, qc, image_source_for, job_store,
                     tag=None, comment=None, debug=False, action=None):
     """Go on with a job after a QC pause.
 
@@ -27,4 +26,4 @@ def resume_pipeline(job_id, output_dir, decision_status, qc, image_source_for,
         comment=comment,
         action=action,
     )
-    return run_job(job, output_dir, image_source_for, debug=debug, decision=decision, action=action)
+    return run_job(job, output_dir, image_source_for, job_store, debug=debug, decision=decision, action=action)
