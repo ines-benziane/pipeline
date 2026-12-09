@@ -1,3 +1,5 @@
+import tkinter as tk
+
 import pytest
 
 from adapters.storage.file_job_store import FileJobStore
@@ -24,3 +26,16 @@ def isolated_store(tmp_path, monkeypatch):
 def job_store(tmp_path):
     """The runs kept in tmp_path/jobs (the real file store, in a temporary folder)."""
     return FileJobStore(tmp_path / "jobs")
+
+
+@pytest.fixture(scope="session")
+def tk_root():
+    """One Tk root for every window test: creating several Tk() in one process randomly fails on Windows
+    (the later window tests were then skipped as 'no display'). Skipped where there is no display (plain SSH)."""
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    root.withdraw()
+    yield root
+    root.destroy()

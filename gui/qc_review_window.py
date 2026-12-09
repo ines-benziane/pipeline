@@ -39,6 +39,7 @@ from runner.domain.qc_review import (
     section_plan,
 )
 from runner.ports.qc_review_store import QCReviewStoreError
+from widgets import bring_back
 
 PRIMARY = "#2c3e50"   # same colours as gui/mureport.py
 BG = "#f5f6f8"
@@ -89,15 +90,25 @@ def _side_label(side):
     return dict(SIDE_CHOICES)[side]
 
 
+_open_windows = {}   # exam_id -> its QC window while it is open: one window per exam
+
+
 def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None):
-    """Open the QC window on the exam, or say there is nothing to check (then no window, returns None)."""
+    """Open the QC window on the exam, or say there is nothing to check (then no window, returns None).
+    Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
+    window = _open_windows.get(exam_id)
+    if window is not None and window.top.winfo_exists():
+        bring_back(window.top)
+        return window
     store = store if store is not None else FileQCReviewStore()
     job_store = job_store if job_store is not None else FileJobStore()
     runs = runs_to_check(store, job_store, exam_id)
     if not runs:
         messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
         return None
-    return QCReviewWindow(parent, exam_id, runs, store, on_validated)
+    window = QCReviewWindow(parent, exam_id, runs, store, on_validated)
+    _open_windows[exam_id] = window
+    return window
 
 
 def runs_to_check(store, job_store, exam_id):

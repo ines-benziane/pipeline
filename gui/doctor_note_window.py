@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
 import i18n
+from widgets import bring_back
 from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.domain.doctor_note import MAX_IMAGES, DoctorNote, NoteImage, check
@@ -31,11 +32,21 @@ THUMBNAIL = 110          # px, side of the image previews
 IMAGE_TYPES = [("Images", "*.png *.jpg *.jpeg *.tif *.tiff *.bmp"), ("Tous les fichiers", "*.*")]
 
 
+_open_windows = {}   # exam_id -> its note window while it is open: one window per exam
+
+
 def open_doctor_note_window(parent, exam_id, note_store=None, qc_store=None):
-    """The note window of the exam, on the file stores unless others are given (tests)."""
+    """The note window of the exam, on the file stores unless others are given (tests).
+    Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
+    window = _open_windows.get(exam_id)
+    if window is not None and window.top.winfo_exists():
+        bring_back(window.top)
+        return window
     note_store = note_store if note_store is not None else FileDoctorNoteStore()
     qc_store = qc_store if qc_store is not None else FileQCReviewStore()
-    return DoctorNoteWindow(parent, exam_id, note_store, qc_store)
+    window = DoctorNoteWindow(parent, exam_id, note_store, qc_store)
+    _open_windows[exam_id] = window
+    return window
 
 
 def _block_title(segment, method):

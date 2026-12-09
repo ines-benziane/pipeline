@@ -34,3 +34,14 @@ def make_shadow_button(parent, text, command, bg, fg, active_bg, width=None,
     btn.lift()  # btn was created before shadow, so it stacks *below* it by default; force it back on top
 
     return container, btn
+
+
+def bring_back(window):
+    """Show again a window that is already open (raised, focused, given a short shake) instead of opening another."""
+    window.deiconify()
+    window.lift()
+    window.focus_force()
+    window.bell()
+    x, y = window.winfo_x(), window.winfo_y()
+    for i, dx in enumerate((12, -12, 9, -9, 5, -5, 0)):
+        window.after(40 * i, lambda dx=dx: window.winfo_exists() and window.geometry(f"+{x + dx}+{y}"))

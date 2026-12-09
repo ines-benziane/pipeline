@@ -3,12 +3,15 @@ variables, then "Valider" is called. Runs (jobs and results) are written in temp
 Skipped where no display is available (e.g. over plain SSH on the station)."""
 
 import json
+import sys
+from pathlib import Path
 import tkinter as tk
 
 import pytest
 
 from adapters.storage.file_qc_review_store import FileQCReviewStore
-from gui import qc_review_window as qrw
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gui"))   # the GUI imports its neighbours as top-level modules
+import qc_review_window as qrw  # noqa: E402
 from adapters.storage.file_job_store import FileJobStore
 from runner.domain.job import Job, JobState
 from runner.domain.qc_review import Grade, MapDecision, MuscleError, ReviewStatus, SegmentationDecision, Side
@@ -16,16 +19,16 @@ from runner.domain.qc_review import Grade, MapDecision, MuscleError, ReviewStatu
 EXAM = "EXQC"
 
 
-@pytest.fixture(scope="module")
-def root():
-    """One Tk root for the whole module: creating many Tk() in one process randomly fails on Windows."""
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    root.withdraw()
-    yield root
-    root.destroy()
+@pytest.fixture(autouse=True)
+def _no_window_left_open(monkeypatch):
+    """Each test starts with no window registered as open (one window per exam is kept between calls)."""
+    monkeypatch.setattr(qrw, "_open_windows", {})
+
+
+@pytest.fixture
+def root(tk_root):
+    """The Tk root shared by every window test of the session (see conftest.py)."""
+    return tk_root
 
 
 @pytest.fixture
@@ -210,3 +213,8 @@ def test_summary_says_what_the_report_will_contain(window):
     assert lines[0].startswith("✔") and "paraît" in lines[0]          # thighs FF filled and accepted
     assert "non contrôlé" in lines[1]                                   # thighs T2 not filled
     assert len(lines) == 2                                              # legs not processed: no line
+
+
+def test_clicking_again_brings_back_the_open_qc_window(root, runs, tmp_path, dialogs):
+    first = _open(root, tmp_path)
+    assert _open(root, tmp_path) is first

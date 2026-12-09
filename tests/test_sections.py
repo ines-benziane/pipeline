@@ -11,15 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gui"))   # the 
 from sections import SectionForm  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def root():
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    root.withdraw()
-    yield root
-    root.destroy()
+@pytest.fixture
+def root(tk_root):
+    """The Tk root shared by every window test of the session (see conftest.py)."""
+    return tk_root
 
 
 def _filled(root, source_dir=None):

@@ -20,15 +20,16 @@ EXAM = "CL0TEST"
 TEXT = "Infiltration asymétrique (G > D).\nÀ corréler."
 
 
-@pytest.fixture(scope="module")
-def root():
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    root.withdraw()
-    yield root
-    root.destroy()
+@pytest.fixture(autouse=True)
+def _no_window_left_open(monkeypatch):
+    """Each test starts with no window registered as open (one window per exam is kept between calls)."""
+    monkeypatch.setattr(dnw, "_open_windows", {})
+
+
+@pytest.fixture
+def root(tk_root):
+    """The Tk root shared by every window test of the session (see conftest.py)."""
+    return tk_root
 
 
 @pytest.fixture
@@ -140,3 +141,12 @@ def test_a_saved_note_is_shown_again_and_a_removed_image_is_deleted(root, notes,
 def test_the_doctor_is_told_when_results_were_recalculated_since_the_note(root, notes, qcs, dialogs):
     notes.save(DoctorNote(EXAM, "thighs", "dixon3pt", "Note.", (), "run-0", "dr", datetime(2026, 12, 1)))
     assert "Résultats recalculés depuis votre note" in _tab(_open(root, notes, qcs), "thighs", "dixon3pt").status_text()
+
+
+def test_clicking_again_brings_back_the_open_window_instead_of_a_new_one(root, notes, qcs, dialogs):
+    first = _open(root, notes, qcs)
+    second = _open(root, notes, qcs)
+
+    assert second is first
+    first.top.destroy()
+    assert _open(root, notes, qcs) is not first          # closed: the next click opens a new one
