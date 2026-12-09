@@ -117,7 +117,7 @@ class MainApp():
 
         report_frame = tk.Frame(self.root, bg=BG)
         report_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
-        tk.Label(report_frame, text="Exam ID", bg=BG).pack(side=tk.LEFT)
+        tk.Label(report_frame, text="Exam ID (QC, note, report)", bg=BG).pack(side=tk.LEFT)
         self._exam_id_entry = tk.Entry(report_frame, width=15)
         self._exam_id_entry.pack(side=tk.LEFT, padx=(6, 12))
         tk.Label(report_frame, text="Report output directory", bg=BG).pack(side=tk.LEFT)
@@ -143,11 +143,27 @@ class MainApp():
             self.root, "Generate report", self._on_generate_report,
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
-        report_container.pack(pady=(0, 8))
+        report_container.pack(pady=(0, 4))
+        # messages of the bottom part (QC, doctor's note, report) appear here, next to the fields they are about
+        self._review_status_var = tk.StringVar(value="")
+        tk.Label(self.root, textvariable=self._review_status_var, anchor="w", bg=BG).pack(fill=tk.X, padx=10, pady=(0, 6))
 
     def _set_status(self, text: str):
-        """Update the status label (thread-safe)."""
+        """Update the status label of the sections and Run (thread-safe)."""
         self.root.after(0, lambda: self._status_var.set(text))
+
+    def _set_review_status(self, text: str):
+        """Update the status label of the bottom part: QC, doctor's note, report (thread-safe)."""
+        self.root.after(0, lambda: self._review_status_var.set(text))
+
+    def _review_exam_id(self):
+        """The exam of the bottom part: the Exam ID typed there, else the one all the sections share
+        (then written in the field, so it is visible); "" if there is none."""
+        exam_id = self._exam_id_entry.get().strip()
+        if not exam_id:
+            exam_id = self.session.shared_exam_id(self.sections) or ""
+            self._exam_id_entry.insert(0, exam_id)
+        return exam_id
 
     def _browse_report_dir(self):
         """Open a folder picker and fill the report output directory field."""
@@ -157,19 +173,21 @@ class MainApp():
             self._report_dir_entry.insert(0, path)
 
     def _on_qc_review(self):
-        """Open the QC window on the exam typed in the Exam ID field (no section needed)."""
-        exam_id = self._exam_id_entry.get().strip()
+        """Open the QC window on the exam of the bottom part (no section needed)."""
+        exam_id = self._review_exam_id()
         if not exam_id:
-            self._set_status("Missing field: Exam ID")
+            self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
+        self._set_review_status("")
         open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
 
     def _on_doctor_note(self):
-        """Open the doctor's note window on the exam typed in the Exam ID field."""
-        exam_id = self._exam_id_entry.get().strip()
+        """Open the doctor's note window on the exam of the bottom part."""
+        exam_id = self._review_exam_id()
         if not exam_id:
-            self._set_status("Missing field: Exam ID")
+            self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
+        self._set_review_status("")
         open_doctor_note_window(self.root, exam_id)
 
     def _on_manage(self):
@@ -202,11 +220,11 @@ class MainApp():
 
     def _on_generate_report(self):
         """Validate exam_id + report dir (main thread), then generate the report via the session."""
-        exam_id = self._exam_id_entry.get().strip()
+        exam_id = self._review_exam_id()
         report_dir = self._report_dir_entry.get().strip()
         missing = [name for name, value in [("Exam ID", exam_id), ("Report output directory", report_dir)] if not value]
         if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
-            self._set_status("Missing field: " + ", ".join(missing))
+            self._set_review_status("Missing field: " + ", ".join(missing))
             messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report.\n"
                                    "A QC just validated is already saved.")
             return
@@ -214,7 +232,7 @@ class MainApp():
         self._report_btn.config(state="disabled")
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
-        self._set_status("Generating report...")
+        self._set_review_status("Generating report...")
         self._progress.start()
         self.session.generate_report(exam_id, report_dir)
 
@@ -225,10 +243,10 @@ class MainApp():
         self._add_section_btn.config(state="normal")
         self._report_btn.config(state="normal")
         if error:
-            self._set_status("Error — see message")
+            self._set_review_status("Error — see message")
             messagebox.showerror("Error", error)
         else:
-            self._set_status(f"Report generated: {pdf_path}")
+            self._set_review_status(f"Report generated: {pdf_path}")
 
 
 if __name__ == "__main__":

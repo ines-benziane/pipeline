@@ -170,15 +170,25 @@ class DoctorNoteWindow:
         bar.pack(fill=tk.X)
         tk.Label(bar, text=f"Note du médecin · examen {exam_id}", fg="white", bg=PRIMARY,
                  font=("Helvetica", 13, "bold")).pack()
-        notebook = ttk.Notebook(self.top)
-        notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
-        self.tabs = [NoteTab(notebook, exam_id, segment, method, note_store, qc_store) for segment, method in BLOCKS]
+        # the buttons are packed before the tabs, at the bottom: whatever the window size, "Enregistrer" stays visible
         actions = tk.Frame(self.top, bg=BG, pady=6)
-        actions.pack(fill=tk.X, padx=12)
+        actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
         tk.Button(actions, text="Enregistrer", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
                   font=("Helvetica", 11, "bold"), command=self._save).pack(side=tk.RIGHT)
         tk.Label(actions, text="Chaque onglet modifié est enregistré. La note paraît dans le prochain rapport généré.",
                  bg=BG, fg=GREY).pack(side=tk.LEFT)
+        notebook = ttk.Notebook(self.top)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
+        self.tabs = [NoteTab(notebook, exam_id, segment, method, note_store, qc_store) for segment, method in BLOCKS]
+        self._fit_to_screen()
+
+    def _fit_to_screen(self):
+        """Open at the size the content needs, but never larger than the screen (it then stays resizable)."""
+        self.top.update_idletasks()
+        width = min(max(self.top.winfo_reqwidth(), 820), self.top.winfo_screenwidth() - 60)
+        height = min(max(self.top.winfo_reqheight(), 720), self.top.winfo_screenheight() - 100)
+        self.top.geometry(f"{width}x{height}+30+30")
+        self.top.minsize(600, 480)
 
     def _save(self):
         """Check every changed tab; save them all only if none has a problem (like the QC window)."""
