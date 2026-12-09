@@ -127,12 +127,15 @@ class MainApp():
             report_frame, text="Browse", command=self._browse_report_dir,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT)
+        # review of the exam typed above: on a row of its own, always visible whatever the window width
+        review_frame = tk.Frame(self.root, bg=BG)
+        review_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
         tk.Button(
-            report_frame, text="Contrôle qualité", command=self._on_qc_review,
+            review_frame, text="Contrôle qualité", command=self._on_qc_review,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
-        ).pack(side=tk.LEFT, padx=(12, 0))
+        ).pack(side=tk.LEFT)
         tk.Button(
-            report_frame, text="Note du médecin", command=self._on_doctor_note,
+            review_frame, text="Note du médecin", command=self._on_doctor_note,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT, padx=(8, 0))
 
