@@ -1,6 +1,6 @@
 import pytest
 
-from adapters.file_job_store import FileJobStore
+from adapters.storage.file_job_store import FileJobStore
 
 
 @pytest.fixture
@@ -10,7 +10,7 @@ def isolated_store(tmp_path, monkeypatch):
     monkeypatch.setattr("runner.application.job_runner.WORKDIR_ROOT", tmp_path / "workdirs")
     monkeypatch.setattr("runner.application.job_runner.RESULT_DIR", results_dir)
     monkeypatch.setattr("runner.application.pipeline.RESULT_DIR", results_dir)
-    monkeypatch.setattr("adapters.file_job_store.JOBS_DIR", tmp_path / "jobs")   # stores created by the CLI or GUI
+    monkeypatch.setattr("adapters.storage.file_job_store.JOBS_DIR", tmp_path / "jobs")   # stores created by the CLI or GUI
     return results_dir
 
 

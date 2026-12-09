@@ -1,8 +1,8 @@
 """Where a run's images come from, decided outside the runner (which only knows the ImageSource port)."""
 
-from adapters.folder_image_source import FolderImageSource
-from adapters.pacs_exam_cli_retriever import PacsExamCliRetriever
-from adapters.retrieved_image_source import RetrievedImageSource
+from adapters.images.folder_image_source import FolderImageSource
+from adapters.pacs.pacs_exam_cli_retriever import PacsExamCliRetriever
+from adapters.images.retrieved_image_source import RetrievedImageSource
 
 
 def image_source_for(source_dir):

@@ -6,7 +6,7 @@ from runner.ports.exam_catalog import AmbiguousExamError, ExamSummary, NoExamFor
 from runner.domain.job import JobState
 from runner.domain.method import Method, QCCheckpoint, Result
 from runner import methods_registry
-from adapters.file_job_store import FileJobStore
+from adapters.storage.file_job_store import FileJobStore
 from image_helpers import fake_image_source_for
 
 

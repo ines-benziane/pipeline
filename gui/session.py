@@ -5,14 +5,14 @@ Orchestrates running sections' pipelines and generating the report.
 
 import threading
 
-from adapters.dummy_exam_catalog import DummyExamCatalog
-from adapters.medical_report_generator import MedicalReportGenerator
+from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
+from adapters.report.medical_report_generator import MedicalReportGenerator
 from runner import progress
 from runner.domain.errors import PipelineError
 from runner.application.job_runner import RESULT_DIR
 from runner.application.pipeline import run_pipeline
-from adapters.file_job_store import FileJobStore
-from adapters.image_sources import image_source_for
+from adapters.storage.file_job_store import FileJobStore
+from adapters.images.image_sources import image_source_for
 
 
 class ReportSession:

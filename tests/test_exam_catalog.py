@@ -3,7 +3,7 @@ expected type (a list of the right summary objects), not the exact content."""
 
 import pytest
 from runner.ports.exam_catalog import ExamCatalog, ExamSummary, SeriesSummary
-from adapters.dummy_exam_catalog import DummyExamCatalog
+from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
 
 def test_find_exams_returns_exam_summaries():
     dummy = DummyExamCatalog() #vérifie la forme extérieure

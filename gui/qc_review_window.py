@@ -17,8 +17,8 @@ from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from adapters.file_qc_review_store import FileQCReviewStore
-from adapters.file_job_store import FileJobStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
+from adapters.storage.file_job_store import FileJobStore
 from runner.domain.qc_review import (
     GRADE_RULES,
     ErrorCounts,

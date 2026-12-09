@@ -1,6 +1,6 @@
 """FileJobStore.load_exam_jobs: the runs of one exam, used by the QC window. Run files in a temporary folder."""
 
-from adapters.file_job_store import FileJobStore
+from adapters.storage.file_job_store import FileJobStore
 from runner.domain.job import Job, JobState
 
 

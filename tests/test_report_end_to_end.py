@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from adapters.medical_report_generator import MedicalReportGenerator
-from adapters.patient_identity import PatientIdentityError
+from adapters.report.medical_report_generator import MedicalReportGenerator
+from adapters.pacs.patient_identity import PatientIdentityError
 from medical_report.comment_generator import select_comment
 from medical_report.section_generator.src.domain.report_muscles import abbr, muscle_ids
 from qc_helpers import store_with_validated

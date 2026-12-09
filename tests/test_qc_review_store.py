@@ -1,4 +1,4 @@
-"""Tests of FileQCReviewStore (adapters/file_qc_review_store.py): the QCs live in the "qc_reviews" list of the
+"""Tests of FileQCReviewStore (adapters/storage/file_qc_review_store.py): the QCs live in the "qc_reviews" list of the
 results JSON they check, in the run folder (workdirs/<job_id>/) and in the copy read by the report (workdirs/results/).
 Results are written in a temporary folder the way job_runner leaves them."""
 
@@ -8,7 +8,7 @@ from datetime import datetime
 
 import pytest
 
-from adapters.file_qc_review_store import FileQCReviewStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.domain.qc_review import (
     ErrorCounts,
     Grade,

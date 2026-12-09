@@ -32,7 +32,7 @@ def make_qc_dir(output_dir, job_id: str) -> Path:
 
 def run_job(job, output_dir, image_source_for, job_store, debug=False, decision=None, action=None) :
     """image_source_for(source_dir) -> ImageSource: where the images of the job come from (chosen outside the
-    runner, see adapters/image_sources.py). Asked again at every run, so a correction gets the images anew.
+    runner, see adapters/images/image_sources.py). Asked again at every run, so a correction gets the images anew.
     job_store: where the job and its state are kept (port JobStore)."""
     if action and decision is not None:
         decision.decision_status="pending"

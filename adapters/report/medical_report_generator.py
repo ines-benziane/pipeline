@@ -2,11 +2,11 @@ from pathlib import Path
 
 from medical_report.interface.orchestrator import get_exam
 from medical_report.section_generator.generate_pdf import OUTPUT_FILE, create_pdf
-from adapters.patient_identity import PatientIdentityError, fetch_identity
+from adapters.pacs.patient_identity import PatientIdentityError, fetch_identity
 from runner.domain.qc_review import SectionFate, latest_validated, section_plan
 
 from runner.ports.report_generator import NoPDFGeneratedError, NoResultsFoundError, NoSectionAfterQCError, ReportGenerator
-from adapters.file_qc_review_store import FileQCReviewStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
 
 class MedicalReportGenerator(ReportGenerator):
     def __init__(self, identity_provider=fetch_identity, qc_store=None):

@@ -1,6 +1,6 @@
 """Port ImageSource: give the images of some series of an exam, ready for a method to compute on.
 The methods receive images, never a location: whether they come from the PACS or from a folder
-is the adapter's business (adapters/folder_image_source.py and the PACS one)."""
+is the adapter's business (adapters/images/folder_image_source.py and the PACS one)."""
 
 from abc import ABC, abstractmethod
 

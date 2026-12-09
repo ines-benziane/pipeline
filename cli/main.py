@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from adapters.medical_report_generator import MedicalReportGenerator
+from adapters.report.medical_report_generator import MedicalReportGenerator
 from methods.dummy import DummyMethod
 from methods.dixon3pt import Dixon3ptMethod
 from methods.t2map_3exp import T2Map3ExpMethod
@@ -21,11 +21,10 @@ from runner.application.pipeline import run_pipeline
 from runner.application.resume import resume_pipeline
 from runner.parsing import parse_series, parse_acquisition, parse_method
 
-from adapters.dummy_exam_catalog import DummyExamCatalog
-from adapters.file_job_store import FileJobStore
-from adapters.image_sources import image_source_for
-from adapters.dummy_exam_retriever import DummyExamRetriever
-from adapters.file_result_index import FileResultIndex
+from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
+from adapters.storage.file_job_store import FileJobStore
+from adapters.images.image_sources import image_source_for
+from adapters.fakes.dummy_exam_retriever import DummyExamRetriever
 
 
 methods_registry.register(DummyMethod)
@@ -144,7 +143,6 @@ def process(exam_id, source_dir, method, acquisition_id, output_dir, series, lan
             quality_check_dir, open_qc, multicenter, seg_series, action, external_seg):
     """from retrieval to one section of the report"""
     result = run_pipeline(
-        # # result_index=FileResultIndex(),
         # report_generator=MedicalReportGenerator(),
         catalog=DummyExamCatalog(),
         image_source_for=image_source_for,

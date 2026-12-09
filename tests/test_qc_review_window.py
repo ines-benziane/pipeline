@@ -7,9 +7,9 @@ import tkinter as tk
 
 import pytest
 
-from adapters.file_qc_review_store import FileQCReviewStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
 from gui import qc_review_window as qrw
-from adapters.file_job_store import FileJobStore
+from adapters.storage.file_job_store import FileJobStore
 from runner.domain.job import Job, JobState
 from runner.domain.qc_review import Grade, MapDecision, MuscleError, ReviewStatus, SegmentationDecision, Side
 

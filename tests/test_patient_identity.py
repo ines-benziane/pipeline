@@ -4,8 +4,8 @@ patient's name and birth date. The PACS is replaced by a fake Find: no network i
 import pytest
 from pydicom import Dataset
 
-from adapters import patient_identity
-from adapters.patient_identity import PatientIdentityError, fetch_identity
+from adapters.pacs import patient_identity
+from adapters.pacs.patient_identity import PatientIdentityError, fetch_identity
 
 
 def _study(name, birth_date):

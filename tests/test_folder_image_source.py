@@ -4,7 +4,7 @@ import pytest
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
 
-from adapters.folder_image_source import FolderImageSource
+from adapters.images.folder_image_source import FolderImageSource
 from runner.ports.exam_retriever import SeriesNotFoundError
 
 

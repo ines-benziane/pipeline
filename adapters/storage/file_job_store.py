@@ -7,7 +7,7 @@ from runner.domain.errors import JobNotFoundError
 from runner.domain.job import Job, JobState
 from runner.ports.job_store import JobStore
 
-JOBS_DIR = Path(__file__).resolve().parents[1] / "workdirs" / "jobs"
+JOBS_DIR = Path(__file__).resolve().parents[2] / "workdirs" / "jobs"
 
 
 class FileJobStore(JobStore):

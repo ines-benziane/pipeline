@@ -161,7 +161,7 @@ E2E_BLOCKS = [(segment, method) for segment in ("legs", "thighs") for method in 
 
 def _qc_store_in(monkeypatch, store):
     """The CLI builds its report generator with the default QC store: make that default `store`."""
-    from adapters import medical_report_generator as mrg
+    from adapters.report import medical_report_generator as mrg
     monkeypatch.setattr(mrg, "FileQCReviewStore", lambda **kwargs: store)
 
 
