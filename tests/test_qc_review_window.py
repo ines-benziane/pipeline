@@ -218,3 +218,27 @@ def test_summary_says_what_the_report_will_contain(window):
 def test_clicking_again_brings_back_the_open_qc_window(root, runs, tmp_path, dialogs):
     first = _open(root, tmp_path)
     assert _open(root, tmp_path) is first
+
+
+def test_the_blocks_of_the_chosen_prior_exam_are_checked_in_the_same_window(root, runs, tmp_path, dialogs):
+    from datetime import datetime
+    from adapters.storage.file_prior_exam_store import FilePriorExamStore
+    from runner.domain.prior_exam import PriorExamChoice
+    prior, job_id = "EXPRIOR", "EXPRIOR-20250613-090000-dddd"
+    FileJobStore(tmp_path / "jobs").save(Job(exam_id=prior, source_dir=None, segment="thighs", method_name="dixon3pt",
+                                             series=[21, 22], state=JobState.RESULTS_READY, job_id=job_id))
+    text = json.dumps({"muscles": [], "metadata": {"exam_id": prior, "job_id": job_id}})
+    for folder in (tmp_path / "workdirs" / job_id, tmp_path / "results"):
+        (folder / f"{prior}_2025-06-12_thighs_dixon3pt_1.0_1.0.json").parent.mkdir(parents=True, exist_ok=True)
+        (folder / f"{prior}_2025-06-12_thighs_dixon3pt_1.0_1.0.json").write_text(text, encoding="utf-8")
+    FilePriorExamStore().save(PriorExamChoice(EXAM, prior, "2025-06-12", {}, "tech", datetime(2026, 12, 10)))
+
+    window = _open(root, tmp_path)
+    prior_block = window.blocks[-1]
+
+    assert [b.exam_id for b in window.blocks] == [EXAM, EXAM, prior]
+    assert prior_block.title.startswith("Antérieur du 12/06/2025 · ")
+    _fill(prior_block)
+    window._validate()
+    [qc] = _store(tmp_path).list_for_block(prior, "thighs", "dixon3pt")
+    assert (qc.exam_id, qc.job_id) == (prior, job_id)

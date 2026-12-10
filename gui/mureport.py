@@ -15,6 +15,11 @@ from session import ReportSession
 from widgets import make_shadow_button
 from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
+from prior_exam_window import open_prior_exam_window
+from adapters.storage.file_job_store import FileJobStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
+from runner.application.prior_exam_checking import current_series_from_runs
+from runner.domain.prior_exam import BlockSeries
 
 
 methods_registry.register(Dixon3ptMethod)
@@ -45,6 +50,7 @@ class MainApp():
         self.root.geometry("1500x1000")
         self.root.resizable(True, True)
         self.sections = []
+        self._prior_running = False   # True while door 2 computes a prior exam (its outcome goes to the bottom status)
 
         self.session = ReportSession(
             on_progress=self._set_status,
@@ -60,12 +66,19 @@ class MainApp():
         self.sections_frame = tk.Frame(self.root, bg=BG)
         self.sections_frame.pack(fill=tk.X)
         self._add_section()
+        sections_actions = tk.Frame(self.root, bg=BG)
+        sections_actions.pack(pady=(0, 6))
         self._add_section_btn = tk.Button(
-            self.root, text="+ Add section",
+            sections_actions, text="+ Add section",
             command=self._add_section,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         )
-        self._add_section_btn.pack(pady=(0, 6))
+        self._add_section_btn.pack(side=tk.LEFT)
+        # door 1: choose the prior exam before the Run, so that one Run computes it too
+        tk.Button(
+            sections_actions, text="Rechercher un antécédent", command=self._on_prior_exam_before_run,
+            bg="#e4e6e9", fg=PRIMARY, relief="flat",
+        ).pack(side=tk.LEFT, padx=(8, 0))
         self._build_footer()
 
     def _build_header(self):
@@ -138,6 +151,11 @@ class MainApp():
             review_frame, text="Note du médecin", command=self._on_doctor_note,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT, padx=(8, 0))
+        # door 2: choose (or change) the prior exam at report time, and compute what it misses
+        tk.Button(
+            review_frame, text="Antécédent", command=self._on_prior_exam_at_report,
+            bg="#e4e6e9", fg=PRIMARY, relief="flat",
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         report_container, self._report_btn = make_shadow_button(
             self.root, "Generate report", self._on_generate_report,
@@ -190,6 +208,56 @@ class MainApp():
         self._set_review_status("")
         open_doctor_note_window(self.root, exam_id)
 
+    def _on_prior_exam_before_run(self):
+        """Door 1: prior exam of the exam of the sections; the current exam's series are those of the sections."""
+        exam_id = self.session.shared_exam_id(self.sections)
+        if not exam_id:
+            self._set_status("Prior exam: every section needs the same Exam ID.")
+            return
+        self._set_status("")
+        open_prior_exam_window(self.root, exam_id, self._series_of_sections())
+
+    def _series_of_sections(self):
+        """{(segment, method): BlockSeries} of the sections whose method, acquisition and series are filled."""
+        current = {}
+        for section in self.sections:
+            try:
+                kwargs = section.to_kwargs()
+                method = kwargs["method"][0]
+                segment = next(iter(next(iter(kwargs["acquisition_id"].values()))))
+            except Exception:       # a section not filled yet (or malformed): it has no block to compare
+                continue
+            if method and segment and kwargs["series"]:
+                current[(segment, method)] = BlockSeries(tuple(kwargs["series"]), tuple(kwargs["seg_series"] or ()))
+        return current
+
+    def _on_prior_exam_at_report(self):
+        """Door 2: prior exam of the exam of the bottom part; the current exam's series are those of its runs."""
+        exam_id = self._review_exam_id()
+        if not exam_id:
+            self._set_review_status("Missing field: Exam ID (QC, note, report)")
+            return
+        self._set_review_status("")
+        current = current_series_from_runs(exam_id, FileQCReviewStore(), FileJobStore())
+        open_prior_exam_window(self.root, exam_id, current, on_compute=self._compute_prior_exam)
+
+    def _compute_prior_exam(self, exam_id):
+        """Compute, after door 2, the blocks of the chosen prior exam without results. Their QC images go to the
+        Report output directory (else the first section's Output directory)."""
+        output_dir = self._report_dir_entry.get().strip() or self.sections[0].output_dir_entry.get().strip()
+        if not output_dir:
+            self._set_review_status("Missing field: Report output directory (where the prior exam's QC images go)")
+            messagebox.showwarning("Prior exam", "Fill in Report output directory, then click Antécédent again: "
+                                   "the choice is saved.")
+            return
+        self._prior_running = True
+        self._run_btn.config(state="disabled")
+        self._add_section_btn.config(state="disabled")
+        self._report_btn.config(state="disabled")
+        self._set_review_status(f"Computing the prior exam of {exam_id}...")
+        self._progress.start()
+        self.session.run_prior_exam(exam_id, output_dir)
+
     def _on_manage(self):
         """Validate every section (main thread), then run them all via the session."""
         error = self.session.validate_all(self.sections)
@@ -207,9 +275,13 @@ class MainApp():
         self._progress.stop()
         self._run_btn.config(state="normal")
         self._add_section_btn.config(state="normal")
+        prior_only, self._prior_running = getattr(self, "_prior_running", False), False
         if error:
-            self._set_status("Error — see message")
+            (self._set_review_status if prior_only else self._set_status)("Error — see message")
             messagebox.showerror("Error", error)
+        elif prior_only:
+            self._report_btn.config(state="normal")
+            self._set_review_status("Prior exam computed: check it in Contrôle qualité, then generate the report.")
         else:
             self._set_status("All sections done.")
             self._report_btn.config(state="normal")

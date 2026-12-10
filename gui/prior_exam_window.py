@@ -1,0 +1,217 @@
+"""Prior exam window: choose the earlier exam of the same patient that the report compares this exam to.
+
+Two doors open it (gui/mureport.py): before the Run ("Rechercher un antécédent", series from the sections), so one
+Run computes everything; and at report time ("Antécédent", series from the runs), with "Calculer maintenant" for
+what is missing. For each block of the current exam it shows what is left to do for the prior exam (prêt / QC à
+faire / à calculer) and, for the blocks to compute, the prior exam's series found by their description, which the
+user confirms or types. The choice is kept by the prior exam store; nothing is computed by this window."""
+
+import getpass
+import tkinter as tk
+from datetime import datetime
+from tkinter import messagebox
+
+from adapters.pacs.pacs_exam_catalog import PacsExamCatalog
+from adapters.storage.file_prior_exam_store import FilePriorExamStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
+from runner.application.prior_exam_checking import check_prior_exam
+from runner.domain.blocks import BIOMARKERS
+from runner.domain.errors import PipelineError
+from runner.domain.prior_exam import BlockSeries, BlockState, PriorExamChoice, SeriesProblem
+from runner.parsing import parse_series
+from widgets import bring_back
+
+PRIMARY = "#2c3e50"   # same colours as the other windows
+BG = "#f5f6f8"
+GREY = "#7a7f87"
+BUTTON = "#e4e6e9"
+GREEN = "#27ae60"
+ORANGE = "#d35400"
+
+SEGMENT_NAMES = {"thighs": "Cuisses", "legs": "Jambes"}
+STATES = {BlockState.READY: ("Prêt : déjà calculé et contrôlé, rien à refaire", GREEN),
+          BlockState.QC_TO_DO: ("Déjà calculé : seulement son QC à faire", ORANGE),
+          BlockState.NOT_COMPUTED: ("À calculer", PRIMARY)}
+PROBLEMS = {SeriesProblem.MISSING: "Séries introuvables dans l'examen antérieur : à saisir (voir la liste).",
+            SeriesProblem.AMBIGUOUS: "Plusieurs séries possibles dans l'examen antérieur : à choisir (voir la liste)."}
+
+_open_windows = {}   # exam_id -> its window while it is open: one window per exam
+
+
+def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=None, prior_store=None,
+                           on_compute=None):
+    """The prior exam window of exam_id, or None after telling why there is nothing to choose.
+    current: {(segment, method): BlockSeries} of the current exam (sections before the Run, runs afterwards).
+    on_compute(exam_id): given at report time only; offered after saving when blocks are left to compute."""
+    window = _open_windows.get(exam_id)
+    if window is not None and window.top.winfo_exists():
+        bring_back(window.top)
+        return window
+    if not current:
+        messagebox.showinfo("Antécédent", "Aucun bloc pour cet examen : remplis au moins une section (Method, "
+                            "Acquisition ID, Series), ou lance d'abord son calcul.", parent=parent)
+        return None
+    catalog = catalog if catalog is not None else PacsExamCatalog()
+    try:
+        related = catalog.find_related_exams(exam_id)
+    except PipelineError as error:
+        messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=parent)
+        return None
+    if not related:
+        messagebox.showinfo("Antécédent", f"Aucun examen antérieur trouvé au PACS pour le patient de {exam_id}.",
+                            parent=parent)
+        return None
+    window = PriorExamWindow(parent, exam_id, current, related, catalog,
+                             qc_store if qc_store is not None else FileQCReviewStore(),
+                             prior_store if prior_store is not None else FilePriorExamStore(), on_compute)
+    _open_windows[exam_id] = window
+    return window
+
+
+class BlockRow:
+    """One block of the current exam: what is left to do for the prior exam, and its series when to compute."""
+
+    def __init__(self, parent, row, check):
+        self.check = check
+        self.series = tk.StringVar()
+        self.seg_series = tk.StringVar()
+        title = f"{SEGMENT_NAMES[check.segment]} {BIOMARKERS[check.method]}"
+        tk.Label(parent, text=title, bg=BG, fg=PRIMARY, font=("Helvetica", 11, "bold"), anchor="w").grid(
+            row=row, column=0, sticky="nw", padx=(0, 12), pady=4)
+        text, colour = STATES[check.state]
+        cell = tk.Frame(parent, bg=BG)
+        cell.grid(row=row, column=1, sticky="w", pady=4)
+        tk.Label(cell, text=text, bg=BG, fg=colour, anchor="w").pack(anchor="w")
+        if check.state is not BlockState.NOT_COMPUTED:
+            return
+        entries = tk.Frame(cell, bg=BG)
+        entries.pack(anchor="w")
+        tk.Label(entries, text="Series", bg=BG).pack(side=tk.LEFT)
+        tk.Entry(entries, textvariable=self.series, width=12).pack(side=tk.LEFT, padx=(4, 12))
+        if check.method != "dixon3pt":          # a T2 needs the Dixon of the same segment for its segmentation
+            tk.Label(entries, text="Segmentation series", bg=BG).pack(side=tk.LEFT)
+            tk.Entry(entries, textvariable=self.seg_series, width=12).pack(side=tk.LEFT, padx=(4, 0))
+        if check.proposed is not None:
+            self.series.set(",".join(map(str, check.proposed.series)))
+            self.seg_series.set(",".join(map(str, check.proposed.seg_series)))
+        if check.problem is not None:
+            tk.Label(cell, text=PROBLEMS[check.problem], bg=BG, fg=ORANGE, anchor="w").pack(anchor="w")
+
+    def block_series(self):
+        """The series typed for a block to compute; None if the block is not to compute or left empty.
+        Raises ValueError on a malformed entry (e.g. "21,a")."""
+        if self.check.state is not BlockState.NOT_COMPUTED or not self.series.get().strip():
+            return None
+        series = parse_series(self.series.get().strip())
+        seg_series = parse_series(self.seg_series.get().strip()) or []
+        return BlockSeries(tuple(series), tuple(seg_series))
+
+
+class PriorExamWindow:
+    """Secondary window of MuReport, opened on one exam."""
+
+    def __init__(self, parent, exam_id, current, related, catalog, qc_store, prior_store, on_compute=None):
+        self.exam_id, self.current, self.related = exam_id, current, related
+        self.catalog, self.qc_store, self.prior_store = catalog, qc_store, prior_store
+        self.on_compute = on_compute
+        self.saved = prior_store.load(exam_id)
+        self.rows = []
+        self.top = tk.Toplevel(parent, bg=BG)
+        self.top.title(f"MuReport · Examen antérieur · {exam_id}")
+        bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
+        bar.pack(fill=tk.X)
+        tk.Label(bar, text=f"Examen antérieur de {exam_id}", fg="white", bg=PRIMARY,
+                 font=("Helvetica", 13, "bold")).pack()
+
+        actions = tk.Frame(self.top, bg=BG, pady=6)          # packed first: always visible at the bottom
+        actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
+        tk.Button(actions, text="Enregistrer le choix", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
+                  font=("Helvetica", 11, "bold"), command=self._save).pack(side=tk.RIGHT)
+        tk.Label(actions, text="Un seul examen antérieur : c'est lui que le rapport compare. Un bloc déjà calculé "
+                 "n'est jamais recalculé.", bg=BG, fg=GREY).pack(side=tk.LEFT)
+
+        body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
+        body.pack(fill=tk.BOTH, expand=True)
+        tk.Label(body, text="Examens antérieurs du patient (PACS)", bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X)
+        self.choice = tk.StringVar(value=self.saved.prior_id if self.saved else "")
+        for exam in related:
+            mark = "   ← choix actuel" if self.saved and exam.exam_id == self.saved.prior_id else ""
+            tk.Radiobutton(body, text=f"{_french_date(exam.exam_date)} · {exam.description or 'sans description'}"
+                           f" · {exam.exam_id}{mark}", variable=self.choice, value=exam.exam_id, bg=BG,
+                           anchor="w", command=self._show_blocks).pack(fill=tk.X)
+        self.blocks = tk.Frame(body, bg=BG, pady=10)
+        self.blocks.pack(fill=tk.X)
+        self.prior_list = tk.Label(body, text="", bg=BG, fg=GREY, justify="left", anchor="w", font=("Courier", 10))
+        self.prior_list.pack(fill=tk.X)
+        if self.choice.get():
+            self._show_blocks()
+
+    def _show_blocks(self):
+        """What is left to do for the selected exam, block by block (asks the PACS for both exams' series)."""
+        for child in self.blocks.winfo_children():
+            child.destroy()
+        self.rows = []
+        prior_id = self.choice.get()
+        try:
+            checks = check_prior_exam(self.exam_id, self.current, prior_id, self.catalog, self.qc_store)
+            prior_series = self.catalog.show_series(prior_id)
+        except PipelineError as error:
+            messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=self.top)
+            return
+        for row, check in enumerate(checks):
+            self.rows.append(BlockRow(self.blocks, row, check))
+        if self.saved and self.saved.prior_id == prior_id:          # series confirmed earlier: shown again
+            for block_row in self.rows:
+                kept = self.saved.prior_series.get((block_row.check.segment, block_row.check.method))
+                if kept is not None:
+                    block_row.series.set(",".join(map(str, kept.series)))
+                    block_row.seg_series.set(",".join(map(str, kept.seg_series)))
+        if any(r.check.state is BlockState.NOT_COMPUTED for r in self.rows):
+            self.prior_list.config(text="Séries de l'examen antérieur :\n" + "\n".join(
+                f"  {s.series_id:>4}  {s.description}" for s in prior_series))
+        else:
+            self.prior_list.config(text="")
+
+    def _save(self):
+        prior_id = self.choice.get()
+        if not prior_id:
+            messagebox.showwarning("Antécédent", "Choisis un examen antérieur.", parent=self.top)
+            return
+        prior_series, skipped = {}, []      # blocks to compute, with their series / left without series
+        for row in self.rows:
+            block = (row.check.segment, row.check.method)
+            try:
+                series = row.block_series()
+            except ValueError:
+                messagebox.showwarning("Antécédent", "Séries mal écrites : des numéros séparés par des virgules, "
+                                       "par exemple 21,22.", parent=self.top)
+                return
+            if series is not None:
+                prior_series[block] = series
+            elif row.check.state is BlockState.NOT_COMPUTED:
+                skipped.append(block)
+        prior_date = next(e.exam_date for e in self.related if e.exam_id == prior_id)
+        self.saved = PriorExamChoice(self.exam_id, prior_id, prior_date, prior_series, getpass.getuser(),
+                                     datetime.now())
+        self.prior_store.save(self.saved)
+        message = f"Examen antérieur du {_french_date(prior_date)} enregistré pour {self.exam_id}."
+        if skipped:
+            message += "\nSans séries, non calculés (ne paraîtront pas) : " + ", ".join(
+                f"{SEGMENT_NAMES[s]} {BIOMARKERS[m]}" for s, m in skipped)
+        if prior_series and self.on_compute is not None:
+            if messagebox.askyesno("Antécédent", message + "\n\nCalculer maintenant les blocs manquants ?",
+                                   parent=self.top):
+                self.top.destroy()
+                self.on_compute(self.exam_id)
+                return
+        else:
+            if prior_series:
+                message += "\nLes blocs manquants seront calculés au prochain Run."
+            messagebox.showinfo("Antécédent", message, parent=self.top)
+        self.top.destroy()
+
+
+def _french_date(iso):
+    """"2025-06-12" -> "12/06/2025" (unchanged if not in that form)."""
+    parts = iso.split("-")
+    return "/".join(reversed(parts)) if len(parts) == 3 else iso

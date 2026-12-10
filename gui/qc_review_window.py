@@ -19,6 +19,7 @@ from PIL import Image, ImageTk
 
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from adapters.storage.file_job_store import FileJobStore
+from adapters.storage.file_prior_exam_store import FilePriorExamStore
 from runner.domain.qc_review import (
     GRADE_RULES,
     ErrorCounts,
@@ -92,8 +93,10 @@ def _side_label(side):
 _open_windows = {}   # exam_id -> its QC window while it is open: one window per exam
 
 
-def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None):
+def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None, prior_store=None):
     """Open the QC window on the exam, or say there is nothing to check (then no window, returns None).
+    The blocks of the prior exam chosen for it (if any) are shown too, after the exam's own: everything the report
+    will compare is checked in one go.
     Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
     window = _open_windows.get(exam_id)
     if window is not None and window.top.winfo_exists():
@@ -101,7 +104,13 @@ def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=Non
         return window
     store = store if store is not None else FileQCReviewStore()
     job_store = job_store if job_store is not None else FileJobStore()
-    runs = runs_to_check(store, job_store, exam_id)
+    prior_store = prior_store if prior_store is not None else FilePriorExamStore()
+    runs = [(exam_id, segment, method, job, "") for segment, method, job in runs_to_check(store, job_store, exam_id)]
+    choice = prior_store.load(exam_id)
+    if choice is not None:
+        label = f"Antérieur du {_french_date(choice.prior_date)} · "
+        runs += [(choice.prior_id, segment, method, job, label)
+                 for segment, method, job in runs_to_check(store, job_store, choice.prior_id)]
     if not runs:
         messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
         return None
@@ -125,9 +134,10 @@ def runs_to_check(store, job_store, exam_id):
 class BlockForm:
     """The widgets of one block and the QC they describe. `job` is the run checked."""
 
-    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy):
+    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label=""):
+        """exam_id: the exam of this block (the window's exam, or its prior exam: then `label` says so)."""
         self.exam_id, self.segment, self.method, self.job = exam_id, segment, method, job
-        self.title = _block_title(segment, method)
+        self.title = label + _block_title(segment, method)
         self.qc_id = _new_qc_id(exam_id)
         self.copied_from = None
         self.errors = []   # MuscleError, in the order entered
@@ -423,7 +433,7 @@ class QCReviewWindow:
 
     def __init__(self, parent, exam_id, runs, store, on_validated=None):
         """Opened through open_qc_review, which checks first that there is something to check.
-        `runs`: (segment, method, job) of each block shown, from runs_to_check.
+        `runs`: (exam_id, segment, method, job, label) of each block shown: the exam's, then its prior exam's.
         `on_validated(exam_id)`: called after a validation if the user wants the report right away
         (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
@@ -439,9 +449,9 @@ class QCReviewWindow:
         self._build_header()
         body = tk.Frame(self.top, bg=BG, padx=12)
         body.pack(fill=tk.X)
-        for segment, method, job in runs:
-            self.blocks.append(BlockForm(body, exam_id, segment, method, job,
-                                         on_change=self._refresh_summary, on_copy=self._copy_into))
+        for block_exam_id, segment, method, job, label in runs:
+            self.blocks.append(BlockForm(body, block_exam_id, segment, method, job,
+                                         on_change=self._refresh_summary, on_copy=self._copy_into, label=label))
         self._build_summary()
         self._build_actions()
         self._resume_drafts()
@@ -494,7 +504,7 @@ class QCReviewWindow:
     def _resume_drafts(self):
         """A draft left on the current run of a block is filled back in (the most recent one)."""
         for block in self.blocks:
-            drafts = [qc for qc in self.store.list_for_block(self.exam_id, block.segment, block.method)
+            drafts = [qc for qc in self.store.list_for_block(block.exam_id, block.segment, block.method)
                       if qc.status is ReviewStatus.DRAFT and qc.job_id == block.job.job_id]
             if drafts:
                 block.resume(max(drafts, key=lambda qc: qc.started_at))
@@ -517,7 +527,8 @@ class QCReviewWindow:
 
     def _copy_into(self, target):
         """'Copier depuis...': entries of the other block of the same segment, through copy_entries."""
-        sources = [b for b in self.blocks if b is not target and b.segment == target.segment]
+        sources = [b for b in self.blocks if b is not target and b.segment == target.segment
+                   and b.exam_id == target.exam_id]
         if not sources:
             messagebox.showinfo("Copier", "L'autre bloc de ce segment n'a pas de run : rien à copier.", parent=self.top)
             return
@@ -577,3 +588,9 @@ class QCReviewWindow:
             messagebox.showinfo("QC", "Aucun bloc rempli : rien à valider.", parent=self.top)
             return
         self._save(to_save, f"{len(to_save)} QC validé(s) pour l'examen {self.exam_id}.", offer_report=True)
+
+
+def _french_date(iso):
+    """"2025-06-12" -> "12/06/2025" (unchanged if not in that form)."""
+    parts = iso.split("-")
+    return "/".join(reversed(parts)) if len(parts) == 3 else iso

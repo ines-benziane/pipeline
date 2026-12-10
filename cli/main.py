@@ -23,6 +23,8 @@ from runner.parsing import parse_series, parse_acquisition, parse_method
 
 from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
 from adapters.storage.file_job_store import FileJobStore
+from adapters.storage.file_prior_exam_store import FilePriorExamStore
+from runner.application.prior_exam_checking import report_exam_ids
 from adapters.images.image_sources import image_source_for
 from adapters.fakes.dummy_exam_retriever import DummyExamRetriever
 
@@ -80,9 +82,10 @@ def show_methods():
 @click.option("--lang", default="en", help="Langue du rapport.")
 @cli_barrier
 def report(exam_id, data_dir, output_dir, lang):
-    """Generates report from already processed data. """
+    """Generates report from already processed data, with the prior exam chosen for this exam (if any)."""
     generator = MedicalReportGenerator()
-    pdf_path = generator.generate([exam_id], data_dir or RESULT_DIR, output_dir, lang=lang)
+    exam_ids = report_exam_ids(exam_id, FilePriorExamStore())
+    pdf_path = generator.generate(exam_ids, data_dir or RESULT_DIR, output_dir, lang=lang)
     click.echo(str(pdf_path))
 
 

@@ -13,6 +13,9 @@ from runner.application.job_runner import RESULT_DIR
 from runner.application.pipeline import run_pipeline
 from adapters.storage.file_job_store import FileJobStore
 from adapters.images.image_sources import image_source_for
+from adapters.storage.file_prior_exam_store import FilePriorExamStore
+from adapters.storage.file_qc_review_store import FileQCReviewStore
+from runner.application.prior_exam_checking import blocks_to_compute, report_exam_ids
 
 
 class ReportSession:
@@ -22,6 +25,7 @@ class ReportSession:
         self.on_done = on_done
         self.on_report_done = on_report_done
         self._current_section_label = ""
+        self.prior_store = FilePriorExamStore()     # the prior exam chosen for each exam
         progress.set_listener(self._on_announce)
 
     def _on_announce(self, text, level):
@@ -75,8 +79,43 @@ class ReportSession:
             else:
                 self.on_section_status(section, "done")
 
+        # the prior exam chosen for this exam (door 1): its blocks without results are computed in the same Run
+        exam_id = self.shared_exam_id(sections)
+        error = self._compute_prior_exam(exam_id, [section.to_kwargs() for section in sections]) if exam_id else None
         self._current_section_label = ""
-        self.on_done(None)
+        self.on_done(error)
+
+    def run_prior_exam(self, exam_id, output_dir):
+        """Door 2: compute, in a background thread, the blocks of the prior exam chosen for exam_id that have no
+        results yet; their QC images go to output_dir. on_done(error or None) as for a Run."""
+        def compute():
+            error = self._compute_prior_exam(exam_id, [{"output_dir": output_dir, "qc": "global"}])
+            self._current_section_label = ""
+            self.on_done(error)
+        threading.Thread(target=compute, daemon=True).start()
+
+    def _compute_prior_exam(self, exam_id, settings):
+        """Compute the blocks of the prior exam chosen for exam_id still without results (none if no prior exam is
+        chosen, or if they are all computed). Images come from the PACS, series as confirmed in the choice.
+        settings: kwargs of the current exam's sections; each prior block takes the output folder, QC mode and
+        method parameters of the section of the same block (else of the first one). Returns an error or None."""
+        choice = self.prior_store.load(exam_id)
+        if choice is None:
+            return None
+        for segment, method, series in blocks_to_compute(choice, FileQCReviewStore()):
+            base = _settings_for(settings, segment, method)
+            self._current_section_label = f"Antérieur {choice.prior_date} ({method} — {segment})"
+            try:
+                run_pipeline(catalog=DummyExamCatalog(), image_source_for=image_source_for, job_store=FileJobStore(),
+                             source_dir=None, acquisition_id={"1.0": {segment: None}},
+                             method=(method, base.get("method", (method, {}))[1]),
+                             output_dir=base["output_dir"], series=list(series.series), qc=base.get("qc", "global"),
+                             exam_id=choice.prior_id, seg_series=list(series.seg_series) or None)
+            except PipelineError as exc:
+                return f"Antérieur {choice.prior_id}, {segment} {method} : {exc}"
+            except Exception as exc:
+                return f"Antérieur {choice.prior_id}, {segment} {method} : {type(exc).__name__}: {exc}"
+        return None
 
     def generate_report(self, exam_id, report_dir):
         """Kick off _generate_report_sync in a background thread."""
@@ -86,9 +125,19 @@ class ReportSession:
         # the report's blocks come from the files only (results + their QC), like `pipeline report`
         try:
             pdf_path = MedicalReportGenerator().generate(
-                [exam_id], RESULT_DIR, report_dir, lang="en", config=None,
+                report_exam_ids(exam_id, self.prior_store), RESULT_DIR, report_dir, lang="en", config=None,
             )
         except Exception as exc:
             self.on_report_done(f"{type(exc).__name__}: {exc}", None)
             raise
         self.on_report_done(None, pdf_path)
+
+
+def _settings_for(settings, segment, method):
+    """The section settings to reuse for a block of the prior exam: the section of the same segment and method,
+    else the first section."""
+    for kwargs in settings:
+        segments = next(iter((kwargs.get("acquisition_id") or {None: {}}).values()))
+        if kwargs.get("method", ("",))[0] == method and segment in segments:
+            return kwargs
+    return settings[0]
