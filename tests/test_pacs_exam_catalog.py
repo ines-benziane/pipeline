@@ -87,3 +87,9 @@ def test_no_name_on_the_pacs_never_searches_every_patient():
 def test_related_exams_of_an_unknown_exam():
     with pytest.raises(ExamNotFoundError):
         PacsExamCatalog(FakeFind([])).find_related_exams("NOPE")
+
+
+def test_prior_exams_are_only_the_earlier_ones():
+    """A later exam of the same patient is not a prior exam: the report would compare backwards."""
+    find = FakeFind([_study("CL0TEST", "20250612"), _study("CL0OLD", "20240108"), _study("CL0NEW", "20261203")])
+    assert [e.exam_id for e in PacsExamCatalog(find).find_prior_exams("CL0TEST")] == ["CL0OLD"]

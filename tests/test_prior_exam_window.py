@@ -29,7 +29,7 @@ class FakeCatalog:
                                                             ExamSummary(PRIOR, "X", "2025-06-12", "IRM MUSCULAIRE")]
         self.error = error
 
-    def find_related_exams(self, exam_id):
+    def find_prior_exams(self, exam_id):
         if self.error:
             raise self.error
         return self.related

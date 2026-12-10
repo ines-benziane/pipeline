@@ -53,7 +53,7 @@ def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=N
         return None
     catalog = catalog if catalog is not None else PacsExamCatalog()
     try:
-        related = catalog.find_related_exams(exam_id)
+        related = catalog.find_prior_exams(exam_id)
     except PipelineError as error:
         messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=parent)
         return None

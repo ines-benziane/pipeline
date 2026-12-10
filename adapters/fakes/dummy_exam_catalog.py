@@ -23,6 +23,9 @@ class DummyExamCatalog(ExamCatalog) :
 
         ]
     
+    def find_prior_exams(self, exam_id):
+        return self.find_related_exams(exam_id)
+
     def show_series(self, exam_id):
         return [
             SeriesSummary(

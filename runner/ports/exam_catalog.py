@@ -51,5 +51,10 @@ class ExamCatalog(ABC):
         """Takes an exam ID. Returns a list of exams from the same patient"""
         ...
     @abstractmethod
+    def find_prior_exams(self, exam_id) -> list[ExamSummary]:
+        """Takes an exam ID. Returns the exams of the same patient done BEFORE it, oldest first:
+        the ones a report can compare to (a later exam is not a prior exam)."""
+        ...
+    @abstractmethod
     def show_series(self, exam_id) -> list[SeriesSummary]:
         """Takes an exam_ID. Returns a list of the series it contains"""

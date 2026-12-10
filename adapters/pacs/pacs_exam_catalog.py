@@ -65,6 +65,14 @@ class PacsExamCatalog(ExamCatalog):
                 )
         return sorted(related.values(), key=lambda exam: exam.exam_date)
 
+    def find_prior_exams(self, exam_id):
+        """The related exams done before this one (same patient, earlier study date), oldest first."""
+        studies = self.finder.search_data(SearchCriteria(level="STUDY", patient_id=exam_id))
+        if not studies:
+            raise ExamNotFoundError(exam_id)
+        exam_date = min(_iso_date(str(ds.get("StudyDate", ""))) for ds in studies)
+        return [exam for exam in self.find_related_exams(exam_id) if exam.exam_date < exam_date]
+
 
 def _identity(ds):
     """(name, birth date) compared case-insensitively: the PACS matches names regardless of case,
