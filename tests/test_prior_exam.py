@@ -70,7 +70,7 @@ def test_ambiguous_when_the_prior_exam_has_more_of_them():
 
 
 def test_a_renamed_protocol_is_missing():
-    assert match_series([DIXON, DIXON], {21: "VIBE 3TE CUISSES", 22: "VIBE 3TE CUISSES"}).problem is SeriesProblem.MISSING
+    assert match_series([DIXON, DIXON], {21: "DIXON_CUISSES", 22: "DIXON_CUISSES"}).problem is SeriesProblem.MISSING
 
 
 # --- the choice
@@ -81,3 +81,10 @@ def test_a_choice_keeps_the_series_of_each_block_to_compute():
                              "tech", datetime(2026, 12, 10, 11))
     assert choice.prior_series[("thighs", "t2map_3exp")].seg_series == (21, 22)
     assert BlockSeries((21, 22)).seg_series == ()
+
+
+def test_the_same_sequence_written_differently_over_the_years_is_found():
+    """Seen on the station: "VIBE_3TE CUISSES" in 2025, "VIBE_3TE_CUISSES" in 2026."""
+    prior = {22: "VIBE_3TE CUISSES", 23: "VIBE_3TE CUISSES", 17: "VIBE_3TE JAMBES", 18: "VIBE_3TE JAMBES"}
+    assert match_series([DIXON, DIXON], prior) == SeriesMatch((22, 23))
+    assert match_series(["vibe_3te_cuisses", "VIBE_3TE  CUISSES"], prior) == SeriesMatch((22, 23))

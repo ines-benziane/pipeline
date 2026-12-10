@@ -181,3 +181,19 @@ def test_the_main_window_is_told_once_the_choice_is_saved(root, tmp_path, dialog
     _select(window, PRIOR)
     window._save()
     assert [c.prior_id for c in saved] == [PRIOR]
+
+
+def test_a_number_used_by_several_studies_is_marked_in_the_list(root, tmp_path, dialogs):
+    catalog = FakeCatalog()
+    original = catalog.show_series
+    catalog.show_series = lambda exam_id: original(exam_id) + ([SeriesSummary("FastView", "23")] if exam_id == PRIOR else [])
+    window = _open(root, tmp_path, catalog=catalog)
+    _select(window, PRIOR)
+    assert "23  FastView   (plusieurs études, inutilisable)" in window.prior_list.cget("text")
+
+
+def test_the_cursor_goes_to_the_first_series_box_left_empty(root, tmp_path, dialogs):
+    window = _open(root, tmp_path)
+    _select(window, PRIOR)
+    root.update()
+    assert window.top.focus_get() is _row(window, "legs", "dixon3pt").series_entry

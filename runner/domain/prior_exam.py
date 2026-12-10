@@ -50,11 +50,17 @@ def match_series(wanted, prior):
     wanted: descriptions of the current block's series, e.g. ["VIBE_3TE_CUISSES", "VIBE_3TE_CUISSES"]
     prior: the prior exam's series, {number: description}."""
     found = []
-    for description, count in Counter(wanted).items():
-        numbers = sorted(n for n, d in prior.items() if d == description and d is not None)
+    for description, count in Counter(_same_name(d) for d in wanted).items():
+        numbers = sorted(n for n, d in prior.items() if d is not None and _same_name(d) == description)
         if len(numbers) < count:
             return SeriesMatch((), SeriesProblem.MISSING)
         if len(numbers) > count:
             return SeriesMatch((), SeriesProblem.AMBIGUOUS)
         found.extend(numbers)
     return SeriesMatch(tuple(sorted(found)))
+
+
+def _same_name(description):
+    """A series description compared as the MR console writes it over the years: "VIBE_3TE CUISSES" and
+    "VIBE_3TE_CUISSES" are the same sequence (case, spaces and underscores ignored)."""
+    return " ".join(description.replace("_", " ").casefold().split())

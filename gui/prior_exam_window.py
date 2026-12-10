@@ -7,6 +7,7 @@ faire / à calculer) and, for the blocks to compute, the prior exam's series fou
 user confirms or types. The choice is kept by the prior exam store; nothing is computed by this window."""
 
 import getpass
+from collections import Counter
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox
@@ -81,6 +82,7 @@ class BlockRow:
         self.check = check
         self.series = tk.StringVar()
         self.seg_series = tk.StringVar()
+        self.series_entry = None        # the Series box, when the block is to compute
         title = f"{SEGMENT_NAMES[check.segment]} {BIOMARKERS[check.method]}"
         tk.Label(parent, text=title, bg=BG, fg=PRIMARY, font=("Helvetica", 11, "bold"), anchor="w").grid(
             row=row, column=0, sticky="nw", padx=(0, 12), pady=4)
@@ -93,10 +95,11 @@ class BlockRow:
         entries = tk.Frame(cell, bg=BG)
         entries.pack(anchor="w")
         tk.Label(entries, text="Series", bg=BG).pack(side=tk.LEFT)
-        tk.Entry(entries, textvariable=self.series, width=12).pack(side=tk.LEFT, padx=(4, 12))
+        self.series_entry = _entry(entries, self.series)
+        self.series_entry.pack(side=tk.LEFT, padx=(4, 12))
         if check.method != "dixon3pt":          # a T2 needs the Dixon of the same segment for its segmentation
             tk.Label(entries, text="Segmentation series", bg=BG).pack(side=tk.LEFT)
-            tk.Entry(entries, textvariable=self.seg_series, width=12).pack(side=tk.LEFT, padx=(4, 0))
+            _entry(entries, self.seg_series).pack(side=tk.LEFT, padx=(4, 0))
         if check.proposed is not None:
             self.series.set(",".join(map(str, check.proposed.series)))
             self.seg_series.set(",".join(map(str, check.proposed.seg_series)))
@@ -174,10 +177,22 @@ class PriorExamWindow:
                     block_row.series.set(",".join(map(str, kept.series)))
                     block_row.seg_series.set(",".join(map(str, kept.seg_series)))
         if any(r.check.state is BlockState.NOT_COMPUTED for r in self.rows):
+            counts = Counter(s.series_id for s in prior_series)
             self.prior_list.config(text="Séries de l'examen antérieur :\n" + "\n".join(
-                f"  {s.series_id:>4}  {s.description}" for s in prior_series))
+                f"  {s.series_id:>4}  {s.description}" + ("   (plusieurs études, inutilisable)" if counts[s.series_id] > 1 else "")
+                for s in prior_series))
         else:
             self.prior_list.config(text="")
+        self._focus_first_empty()
+
+    def _focus_first_empty(self):
+        """Give the window the keyboard (xpra may leave it to the main window) and put the cursor in the first
+        series box left empty, if any."""
+        self.top.focus_force()
+        for row in self.rows:
+            if row.series_entry is not None and not row.series.get():
+                row.series_entry.focus_set()
+                return
 
     def _save(self):
         prior_id = self.choice.get()
@@ -218,6 +233,13 @@ class PriorExamWindow:
                 message += "\nLes blocs manquants seront calculés au prochain Run."
             messagebox.showinfo("Antécédent", message, parent=self.top)
         self.top.destroy()
+
+
+def _entry(parent, variable):
+    """A series box that takes the keyboard when clicked, even when xpra left the focus to the main window."""
+    entry = tk.Entry(parent, textvariable=variable, width=12)
+    entry.bind("<Button-1>", lambda event: (event.widget.focus_force(), None)[1])
+    return entry
 
 
 def _french_date(iso):
