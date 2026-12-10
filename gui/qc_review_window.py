@@ -39,6 +39,7 @@ from runner.domain.qc_review import (
     section_plan,
 )
 from runner.ports.qc_review_store import QCReviewStoreError
+from runner.domain.blocks import BIOMARKERS, BLOCKS
 from widgets import bring_back
 
 PRIMARY = "#2c3e50"   # same colours as gui/mureport.py
@@ -49,9 +50,7 @@ CHIP = "#e8edf3"
 RED, ORANGE, GREEN = "#c0392b", "#d68910", "#27ae60"
 GRADE_COLORS = {Grade.GOOD: GREEN, Grade.AVERAGE: ORANGE, Grade.POOR: RED}
 
-BLOCKS = [("thighs", "dixon3pt"), ("thighs", "t2map_3exp"), ("legs", "dixon3pt"), ("legs", "t2map_3exp")]
 SEGMENT_NAMES = {"thighs": "Cuisses", "legs": "Jambes"}
-BIOMARKERS = {"dixon3pt": "FF", "t2map_3exp": "T2"}
 # files written in the run's QC folder (qc mode global or checkpoint): image of the map, segmentation on its grid
 QC_FILES = {"dixon3pt": ("ffmap.mha", "roi.mha"), "t2map_3exp": ("t2map.mha", "roi_t2.mha")}
 # muscles offered for the per-muscle errors when the run's labels.txt is missing (report list)

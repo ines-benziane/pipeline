@@ -4,18 +4,12 @@ from pathlib import Path
 from medical_report.interface.orchestrator import get_exam
 from medical_report.section_generator.generate_pdf import OUTPUT_FILE, create_pdf
 from adapters.pacs.patient_identity import PatientIdentityError, fetch_identity
+from runner.domain.blocks import BIOMARKERS, BLOCKS
 from runner.domain.qc_review import SectionFate, latest_validated, section_plan
 
 from runner.ports.report_generator import NoPDFGeneratedError, NoResultsFoundError, NoSectionAfterQCError, ReportGenerator
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
-
-BLOCKS = [("thighs", "dixon3pt", "FF"), ("thighs", "t2map_3exp", "T2"),
-          ("legs", "dixon3pt", "FF"), ("legs", "t2map_3exp", "T2")]
-
-# the four blocks of a report, with the biomarker medical_report knows them by
-BLOCKS = [("thighs", "dixon3pt", "FF"), ("thighs", "t2map_3exp", "T2"),
-          ("legs", "dixon3pt", "FF"), ("legs", "t2map_3exp", "T2")]
 
 
 class MedicalReportGenerator(ReportGenerator):
@@ -86,7 +80,8 @@ class MedicalReportGenerator(ReportGenerator):
         """The doctor's notes of the exam, ready for the report: {"<segment>/<biomarker>": {"text", "images"}}.
         Every block counts, even one removed by the QC: the report then prints the note under 'no result'."""
         notes = {}
-        for segment, method, biomarker in BLOCKS:
+        for segment, method in BLOCKS:
+            biomarker = BIOMARKERS[method]
             note = note_store.load_note(exam_id, segment, method)
             if note is None:
                 continue

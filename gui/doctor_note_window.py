@@ -16,6 +16,7 @@ import i18n
 from widgets import bring_back
 from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
+from runner.domain.blocks import BIOMARKERS, BLOCKS
 from runner.domain.doctor_note import MAX_IMAGES, DoctorNote, NoteImage, check
 from runner.domain.qc_review import SectionFate, latest_validated, section_plan
 
@@ -25,9 +26,7 @@ GREY = "#7a7f87"
 BUTTON = "#e4e6e9"
 ORANGE = "#d35400"
 
-BLOCKS = [("thighs", "dixon3pt"), ("thighs", "t2map_3exp"), ("legs", "dixon3pt"), ("legs", "t2map_3exp")]
 SEGMENT_NAMES = {"thighs": "Cuisses", "legs": "Jambes"}
-BIOMARKERS = {"dixon3pt": "FF", "t2map_3exp": "T2"}
 THUMBNAIL = 110          # px, side of the image previews
 IMAGE_TYPES = [("Images", "*.png *.jpg *.jpeg *.tif *.tiff *.bmp"), ("Tous les fichiers", "*.*")]
 

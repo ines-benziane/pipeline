@@ -1,0 +1,69 @@
+"""Check the prior exam chosen for an exam: for each block the current exam has, what is left to do for the prior
+exam (nothing, its QC, or computing it), and the prior exam's series proposed for the blocks to compute.
+Used by the prior exam window (both doors) and by the Run."""
+
+from dataclasses import dataclass
+
+from runner.domain.blocks import BLOCKS
+from runner.domain.prior_exam import (BlockSeries, BlockState, SeriesMatch, SeriesProblem, block_state,
+                                      match_series)
+
+@dataclass(frozen=True)
+class BlockCheck:
+    """What is left to do for one block of prior exam, and the series proposed to compute it."""
+    segment : str
+    method : str
+    state : BlockState
+    proposed : BlockSeries | None = None
+    problem : SeriesProblem | None = None
+
+def check_prior_exam(exam_id, prior_id, catalog, qc_store, job_store):
+    """For each block the current exam has, tell what is left to do for the prior exam,
+    and propose the prior exam's series for the blocks to compute."""
+    current_series = _current_series(exam_id, qc_store, job_store)     # 1
+    current_names = _names(catalog, exam_id)                           # 2
+    prior_names = _names(catalog, prior_id)                            # 2
+    checks = []
+    for (segment, method), job in current_series.items():               # 3
+        state = block_state(qc_store.report_run_id(prior_id, segment, method),
+                            qc_store.list_for_block(prior_id, segment, method))
+        if state is not BlockState.NOT_COMPUTED:
+            checks.append(BlockCheck(segment, method, state))           # nothing to compute
+        else:
+            checks.append(_propose(segment, method, job, current_names, prior_names))   # 4
+    return checks
+
+def _current_series(exam_id, qc_store, job_store):
+    """The run the report reads for each block of the current exam; blocks never computed are left out."""
+    jobs = {job.job_id: job for job in job_store.load_exam_jobs(exam_id)}
+    current = {}
+    for segment, method in BLOCKS:
+        job = jobs.get(qc_store.report_run_id(exam_id, segment, method))
+        if job is not None:
+            current[(segment, method)] = job
+    return current
+
+
+def _names(catalog, exam_id):
+    """{series number: description} of an exam, from the PACS."""
+    return {int(s.series_id): s.description for s in catalog.show_series(exam_id)}
+
+
+def _propose(segment, method, job, current_names, prior_names):
+    """The prior exam's series for a block to compute: same descriptions as the current run's series
+    (and, for a T2, as its segmentation series)."""
+    main = _match(job.series, current_names, prior_names)
+    seg = _match(job.seg_series or (), current_names, prior_names)
+    problem = main.problem or seg.problem
+    if problem:
+        return BlockCheck(segment, method, BlockState.NOT_COMPUTED, problem=problem)
+    return BlockCheck(segment, method, BlockState.NOT_COMPUTED, proposed=BlockSeries(main.series, seg.series))
+
+
+def _match(numbers, current_names, prior_names):
+    if not numbers:
+        return SeriesMatch(())
+    wanted = [current_names.get(int(n)) for n in numbers]
+    if None in wanted:      # a current series unknown to the PACS (e.g. computed from a folder): nothing to match
+        return SeriesMatch((), SeriesProblem.MISSING)
+    return match_series(wanted, prior_names)
