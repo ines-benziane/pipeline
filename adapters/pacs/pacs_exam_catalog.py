@@ -12,7 +12,7 @@
 from dicom.config.server_config import TelemisConfig
 from dicom.services.find import Find
 from dicom.services.search_criteria import SearchCriteria
-from runner.ports.exam_catalog import AmbiguousExamError, ExamCatalog, ExamNotFoundError, ExamSummary
+from runner.ports.exam_catalog import AmbiguousExamError, ExamCatalog, ExamNotFoundError, ExamSummary, SeriesSummary
 
 
 class PacsExamCatalog(ExamCatalog):
@@ -23,7 +23,14 @@ class PacsExamCatalog(ExamCatalog):
         raise NotImplementedError("find_exams: not implemented yet for the PACS")
 
     def show_series(self, exam_id):
-        raise NotImplementedError("show_series: not implemented yet for the PACS")
+        """The series of the exam (number and description), by number. Objects without a number (structured
+        reports, presentation states...) are left out: they are not images and cannot be asked for."""
+        result = self.finder.search_data(SearchCriteria(level="SERIES", patient_id=exam_id))
+        if not result:
+            raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
+        series = [SeriesSummary(description=str(ds.get("SeriesDescription", "")), series_id=str(ds.SeriesNumber))
+                  for ds in result if ds.get("SeriesNumber") not in (None, "")]
+        return sorted(series, key=lambda s: int(s.series_id))
 
     def find_related_exams(self, exam_id):
         """Other exams of the same patient (same name AND same birth date on the PACS), oldest first.
