@@ -222,17 +222,22 @@ class PriorExamWindow:
         if skipped:
             message += "\nSans séries, non calculés (ne paraîtront pas) : " + ", ".join(
                 f"{SEGMENT_NAMES[s]} {BIOMARKERS[m]}" for s, m in skipped)
-        if prior_series and self.on_compute is not None:
-            if messagebox.askyesno("Antécédent", message + "\n\nCalculer maintenant les blocs manquants ?",
-                                   parent=self.top):
-                self.top.destroy()
-                self.on_compute(self.exam_id)
-                return
-        else:
-            if prior_series:
-                message += "\nLes blocs manquants seront calculés au prochain Run."
-            messagebox.showinfo("Antécédent", message, parent=self.top)
-        self.top.destroy()
+        if not self.top.winfo_exists():
+            return          # MuReport was closed meanwhile: the choice is saved, nobody left to tell
+        try:
+            if prior_series and self.on_compute is not None:
+                if messagebox.askyesno("Antécédent", message + "\n\nCalculer maintenant les blocs manquants ?",
+                                       parent=self.top):
+                    self.top.destroy()
+                    self.on_compute(self.exam_id)
+                    return
+            else:
+                if prior_series:
+                    message += "\nLes blocs manquants seront calculés au prochain Run."
+                messagebox.showinfo("Antécédent", message, parent=self.top)
+            self.top.destroy()
+        except tk.TclError:
+            pass            # the window or MuReport closed while the message was opening: the choice is saved
 
 
 def _entry(parent, variable):
