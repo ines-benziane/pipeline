@@ -164,6 +164,20 @@ def test_pacs_cannot_tell(root, tmp_path, dialogs):
     assert dialogs[-1][0] == "showerror"
 
 
-def test_nothing_to_compare_when_the_current_exam_has_no_block(root, tmp_path, dialogs):
+def test_nothing_to_compare_before_the_run_points_to_the_sections_and_the_other_button(root, tmp_path, dialogs):
     assert _open(root, tmp_path, current={}) is None
-    assert dialogs[-1][0] == "showinfo"
+    assert dialogs[-1] == ("showinfo", pew.NO_BLOCK_BEFORE_RUN)
+
+
+def test_nothing_to_compare_at_report_time_asks_to_run_first(root, tmp_path, dialogs):
+    assert _open(root, tmp_path, current={}, on_compute=lambda exam_id: None) is None
+    assert dialogs[-1] == ("showinfo", pew.NO_BLOCK_AFTER_RUN)
+
+
+def test_the_main_window_is_told_once_the_choice_is_saved(root, tmp_path, dialogs):
+    saved = []
+    window = pew.open_prior_exam_window(root, EXAM, CURRENT, catalog=FakeCatalog(), qc_store=MemoryQCReviewStore(),
+                                        prior_store=FilePriorExamStore(tmp_path), on_saved=saved.append)
+    _select(window, PRIOR)
+    window._save()
+    assert [c.prior_id for c in saved] == [PRIOR]

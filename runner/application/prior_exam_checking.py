@@ -50,8 +50,13 @@ def current_series_from_runs(exam_id, qc_store, job_store):
 
 
 def _names(catalog, exam_id):
-    """{series number: description} of an exam, from the PACS."""
-    return {int(s.series_id): s.description for s in catalog.show_series(exam_id)}
+    """{series number: description} of an exam, from the PACS. A number used by several studies of the exam with
+    different descriptions gets None: it cannot be told apart, so it is never proposed nor matched."""
+    names = {}
+    for s in catalog.show_series(exam_id):
+        number = int(s.series_id)
+        names[number] = s.description if names.get(number, s.description) == s.description else None
+    return names
 
 
 def _propose(segment, method, current, current_names, prior_names):

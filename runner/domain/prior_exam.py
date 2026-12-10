@@ -51,7 +51,7 @@ def match_series(wanted, prior):
     prior: the prior exam's series, {number: description}."""
     found = []
     for description, count in Counter(wanted).items():
-        numbers = sorted(n for n, d in prior.items() if d == description)
+        numbers = sorted(n for n, d in prior.items() if d == description and d is not None)
         if len(numbers) < count:
             return SeriesMatch((), SeriesProblem.MISSING)
         if len(numbers) > count:

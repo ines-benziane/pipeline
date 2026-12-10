@@ -76,7 +76,7 @@ class MainApp():
         self._add_section_btn.pack(side=tk.LEFT)
         # door 1: choose the prior exam before the Run, so that one Run computes it too
         tk.Button(
-            sections_actions, text="Rechercher un antécédent", command=self._on_prior_exam_before_run,
+            sections_actions, text="Antécédent (avant le Run)", command=self._on_prior_exam_before_run,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT, padx=(8, 0))
         self._build_footer()
@@ -215,7 +215,28 @@ class MainApp():
             self._set_status("Prior exam: every section needs the same Exam ID.")
             return
         self._set_status("")
-        open_prior_exam_window(self.root, exam_id, self._series_of_sections())
+        open_prior_exam_window(self.root, exam_id, self._series_of_sections(),
+                               on_saved=lambda choice: self._show_prior_lines())
+
+    def _show_prior_lines(self):
+        """Under each section, what the prior exam chosen for the sections' exam needs for that block."""
+        exam_id = self.session.shared_exam_id(self.sections)
+        choice = self.session.prior_store.load(exam_id) if exam_id else None
+        qc_store = FileQCReviewStore()
+        for section in self.sections:
+            block = section.block()
+            if choice is None or block is None:
+                section.show_prior_line("")
+                continue
+            prior = f"Antérieur du {_french_date(choice.prior_date)} ({choice.prior_id})"
+            if block in choice.prior_series:
+                series = choice.prior_series[block]
+                seg = f", segmentation {_numbers(series.seg_series)}" if series.seg_series else ""
+                section.show_prior_line(f"{prior} : séries {_numbers(series.series)}{seg}, calculé au prochain Run")
+            elif qc_store.report_run_id(choice.prior_id, *block) is not None:
+                section.show_prior_line(f"{prior} : déjà calculé, rien à refaire")
+            else:
+                section.show_prior_line(f"{prior} : sans séries, non calculé (ne paraîtra pas)")
 
     def _series_of_sections(self):
         """{(segment, method): BlockSeries} of the sections whose method, acquisition and series are filled."""
@@ -248,7 +269,7 @@ class MainApp():
         if not output_dir:
             self._set_review_status("Missing field: Report output directory (where the prior exam's QC images go)")
             messagebox.showwarning("Prior exam", "Fill in Report output directory, then click Antécédent again: "
-                                   "the choice is saved.")
+                                   "the choice is saved.", parent=self.root)
             return
         self._prior_running = True
         self._run_btn.config(state="disabled")
@@ -277,13 +298,14 @@ class MainApp():
         self._add_section_btn.config(state="normal")
         prior_only, self._prior_running = getattr(self, "_prior_running", False), False
         if error:
-            (self._set_review_status if prior_only else self._set_status)("Error — see message")
-            messagebox.showerror("Error", error)
+            (self._set_review_status if prior_only else self._set_status)("Error, see message")
+            messagebox.showerror("Error", error, parent=self.root)
         elif prior_only:
             self._report_btn.config(state="normal")
             self._set_review_status("Prior exam computed: check it in Contrôle qualité, then generate the report.")
         else:
             self._set_status("All sections done.")
+            self._show_prior_lines()      # blocks of the prior exam computed by this Run: now "déjà calculé"
             self._report_btn.config(state="normal")
             exam_id = self.session.shared_exam_id(self.sections)
             if exam_id:     # sections on different exams: the field is left as typed
@@ -298,7 +320,7 @@ class MainApp():
         if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
             self._set_review_status("Missing field: " + ", ".join(missing))
             messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report.\n"
-                                   "A QC just validated is already saved.")
+                                   "A QC just validated is already saved.", parent=self.root)
             return
 
         self._report_btn.config(state="disabled")
@@ -315,10 +337,20 @@ class MainApp():
         self._add_section_btn.config(state="normal")
         self._report_btn.config(state="normal")
         if error:
-            self._set_review_status("Error — see message")
-            messagebox.showerror("Error", error)
+            self._set_review_status("Error, see message")
+            messagebox.showerror("Error", error, parent=self.root)
         else:
             self._set_review_status(f"Report generated: {pdf_path}")
+
+
+def _french_date(iso):
+    """"2025-06-12" -> "12/06/2025"."""
+    parts = iso.split("-")
+    return "/".join(reversed(parts)) if len(parts) == 3 else iso
+
+
+def _numbers(series):
+    return ",".join(map(str, series))
 
 
 if __name__ == "__main__":

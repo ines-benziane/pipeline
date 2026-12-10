@@ -38,18 +38,24 @@ PROBLEMS = {SeriesProblem.MISSING: "Séries introuvables dans l'examen antérieu
 _open_windows = {}   # exam_id -> its window while it is open: one window per exam
 
 
+NO_BLOCK_BEFORE_RUN = ("Aucun bloc dans les sections : remplis au moins une section (Method, Acquisition ID, "
+                       "Series). Pour un examen déjà calculé, utilise le bouton « Antécédent » en bas.")
+NO_BLOCK_AFTER_RUN = "Aucun résultat récent pour cet examen : lance d'abord son calcul (Run)."
+
+
 def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=None, prior_store=None,
-                           on_compute=None):
+                           on_compute=None, on_saved=None):
     """The prior exam window of exam_id, or None after telling why there is nothing to choose.
     current: {(segment, method): BlockSeries} of the current exam (sections before the Run, runs afterwards).
-    on_compute(exam_id): given at report time only; offered after saving when blocks are left to compute."""
+    on_compute(exam_id): given at report time only; offered after saving when blocks are left to compute.
+    on_saved(choice): called once the choice is saved (the main window shows it under the sections)."""
     window = _open_windows.get(exam_id)
     if window is not None and window.top.winfo_exists():
         bring_back(window.top)
         return window
     if not current:
-        messagebox.showinfo("Antécédent", "Aucun bloc pour cet examen : remplis au moins une section (Method, "
-                            "Acquisition ID, Series), ou lance d'abord son calcul.", parent=parent)
+        message = NO_BLOCK_AFTER_RUN if on_compute is not None else NO_BLOCK_BEFORE_RUN   # door 2 / door 1
+        messagebox.showinfo("Antécédent", message, parent=parent)
         return None
     catalog = catalog if catalog is not None else PacsExamCatalog()
     try:
@@ -63,7 +69,7 @@ def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=N
         return None
     window = PriorExamWindow(parent, exam_id, current, related, catalog,
                              qc_store if qc_store is not None else FileQCReviewStore(),
-                             prior_store if prior_store is not None else FilePriorExamStore(), on_compute)
+                             prior_store if prior_store is not None else FilePriorExamStore(), on_compute, on_saved)
     _open_windows[exam_id] = window
     return window
 
@@ -110,10 +116,11 @@ class BlockRow:
 class PriorExamWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, current, related, catalog, qc_store, prior_store, on_compute=None):
+    def __init__(self, parent, exam_id, current, related, catalog, qc_store, prior_store, on_compute=None,
+                 on_saved=None):
         self.exam_id, self.current, self.related = exam_id, current, related
         self.catalog, self.qc_store, self.prior_store = catalog, qc_store, prior_store
-        self.on_compute = on_compute
+        self.on_compute, self.on_saved = on_compute, on_saved
         self.saved = prior_store.load(exam_id)
         self.rows = []
         self.top = tk.Toplevel(parent, bg=BG)
@@ -194,6 +201,8 @@ class PriorExamWindow:
         self.saved = PriorExamChoice(self.exam_id, prior_id, prior_date, prior_series, getpass.getuser(),
                                      datetime.now())
         self.prior_store.save(self.saved)
+        if self.on_saved is not None:
+            self.on_saved(self.saved)
         message = f"Examen antérieur du {_french_date(prior_date)} enregistré pour {self.exam_id}."
         if skipped:
             message += "\nSans séries, non calculés (ne paraîtront pas) : " + ", ".join(

@@ -27,6 +27,16 @@ class SeriesNotFoundError(ExamRetrieverError):
         self.exam_id = exam_id
         self.missing = missing
 
+class DuplicateSeriesError(ExamRetrieverError):
+    """A requested series number is used by several studies of the exam (one exam can gather several studies,
+    each numbering its series from 1): the number alone cannot tell which one, nothing was retrieved."""
+    def __init__(self, exam_id, duplicates):
+        detail = "; ".join(f"{n}: {', '.join(descriptions)}" for n, descriptions in duplicates.items())
+        super().__init__(f"Series number used by several studies of exam {exam_id} ({detail})",
+                         hint="this exam cannot be retrieved by series number; use a Source directory")
+        self.exam_id = exam_id
+        self.duplicates = duplicates
+
 class IncompleteRetrievalError(ExamRetrieverError):
     """Exam retrieval incomplete."""
     def __init__(self, expected_series, received_series):
@@ -73,6 +83,7 @@ class ExamRetriever(ABC):
         Raises:
             ExamNotFoundError: exam_id does not match any known exam.
             SeriesNotFoundError: a requested series is not in the exam (checked before any transfer).
+            DuplicateSeriesError: a requested series number is used by several studies of the exam.
             SourceUnavailableError: the exam data could not be reached.
             IncompleteRetrievalError: a requested series was not received.
             DeidentificationError: de-identification failed for at least one file.

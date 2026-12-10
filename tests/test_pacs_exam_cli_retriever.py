@@ -154,3 +154,19 @@ def test_the_pacs_is_asked_for_the_series_of_the_exam(tmp_path):
     find = FakeFind()
     _retriever(fake_move(), find).retrieve_exam(EXAM, tmp_path, series=[18])
     assert find.asked == [("SERIES", EXAM)]
+
+
+def test_a_series_number_used_by_several_studies_is_refused_before_any_transfer(tmp_path):
+    """Seen on the station (TDAD261104): an exam gathering several studies, each numbering its series from 1."""
+    from runner.ports.exam_retriever import DuplicateSeriesError
+
+    class TwoStudies(FakeFind):
+        def search_data(self, criteria):
+            return super().search_data(criteria) + [SimpleNamespace(SeriesNumber="18", SeriesDescription="DIXON_FOREARM",
+                                                                     StudyInstanceUID="study-2", SeriesInstanceUID="uid-18b")]
+    move = fake_move()
+    with pytest.raises(DuplicateSeriesError) as error:
+        _retriever(move, TwoStudies()).retrieve_exam(EXAM, tmp_path, series=[18, 19])
+
+    assert error.value.duplicates == {18: ["VIBE_3TE_CUISSES", "DIXON_FOREARM"]}
+    assert move.created == []                                         # nothing asked to Telemis

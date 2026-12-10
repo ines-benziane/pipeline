@@ -9,8 +9,8 @@ from dicom.config.server_config import TelemisConfig
 from dicom.services.find import Find
 from dicom.services.move import Move
 from dicom.services.search_criteria import SearchCriteria
-from runner.ports.exam_retriever import (DeidentificationMode, ExamNotFoundError, ExamRetrievalResult, ExamRetriever,
-                                   IncompleteRetrievalError, RetrievedSeries, SeriesNotFoundError)
+from runner.ports.exam_retriever import (DeidentificationMode, DuplicateSeriesError, ExamNotFoundError, ExamRetrievalResult,
+                                   ExamRetriever, IncompleteRetrievalError, RetrievedSeries, SeriesNotFoundError)
 from pynetdicom import evt
 from dicom.config.user_config import UserConfig
 from dicom.controllers.anonym_controller import AnonymController
@@ -33,13 +33,18 @@ class PacsExamCliRetriever(ExamRetriever) :
         return _result(exam_id, destination_dir, wanted, mode)
 
     def _series_of(self, exam_id):
-        """Series of the exam on the PACS, by series number (the PACS gives the number as text)."""
+        """Series of the exam on the PACS: {series number: [series with that number]}. Usually one per number,
+        but an exam gathering several studies can use the same number in each (the PACS gives it as text)."""
         result = self.finder.search_data(SearchCriteria(level="SERIES", patient_id=exam_id))
         if not result:
             raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
         # some objects stored with the exam have no series number (structured reports, presentation states,
         # screenshots): they are not images a method can use and cannot be asked for, so they are left out
-        return {int(ds.SeriesNumber): ds for ds in result if getattr(ds, "SeriesNumber", None) not in (None, "")}
+        found = {}
+        for ds in result:
+            if getattr(ds, "SeriesNumber", None) not in (None, ""):
+                found.setdefault(int(ds.SeriesNumber), []).append(ds)
+        return found
     
     def _transfer(self, wanted, destination_dir):
         """C-MOVE of the wanted series, each file anonymized in memory on reception, then sorted into
@@ -49,7 +54,7 @@ class PacsExamCliRetriever(ExamRetriever) :
         scp = mover.ae.start_server((UserConfig.IP, UserConfig.PORT), block=False,
                                     evt_handlers=[(evt.EVT_C_STORE, mover._handle_store)])
         try:
-            for ds in wanted.values():
+            for ds in (ds for same_number in wanted.values() for ds in same_number):
                 mover.move_data(SearchCriteria(level="SERIES", study_instance_uid=ds.StudyInstanceUID,
                                                series_instance_uid=ds.SeriesInstanceUID))
         finally:
@@ -58,12 +63,16 @@ class PacsExamCliRetriever(ExamRetriever) :
 
 
 def _pick(found, series, exam_id):
-    """Series to transfer: all of them if series is None, else the requested ones (all must exist on the PACS)."""
+    """Series to transfer, {number: [series]}: all of them if series is None, else the requested ones, which must
+    exist on the PACS and be unique in the exam (never one of several picked at random)."""
     if series is None:
         return found
     missing = [n for n in series if n not in found]
     if missing:
         raise SeriesNotFoundError(exam_id, missing)   # a typo in the series numbers: nothing transferred
+    duplicates = {n: [str(getattr(ds, "SeriesDescription", "")) for ds in found[n]] for n in series if len(found[n]) > 1}
+    if duplicates:
+        raise DuplicateSeriesError(exam_id, duplicates)
     return {n: found[n] for n in series}
 
 

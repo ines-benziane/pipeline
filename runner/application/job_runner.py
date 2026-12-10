@@ -76,6 +76,7 @@ def run_job(job, output_dir, image_source_for, job_store, debug=False, decision=
         return(job)
 
     except Exception:
+        log.exception("job %s failed", job.job_id)          # the error and its traceback in run.log
         announce(f"Task {job.job_id} failed")
         job.state = JobState.FAILED
         job_store.save(job)

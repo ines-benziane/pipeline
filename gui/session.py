@@ -104,7 +104,7 @@ class ReportSession:
             return None
         for segment, method, series in blocks_to_compute(choice, FileQCReviewStore()):
             base = _settings_for(settings, segment, method)
-            self._current_section_label = f"Antérieur {choice.prior_date} ({method} — {segment})"
+            self._current_section_label = f"Antérieur {choice.prior_date} ({method} · {segment})"
             try:
                 run_pipeline(catalog=DummyExamCatalog(), image_source_for=image_source_for, job_store=FileJobStore(),
                              source_dir=None, acquisition_id={"1.0": {segment: None}},

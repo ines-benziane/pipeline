@@ -129,3 +129,15 @@ def test_the_report_shows_the_exam_and_its_chosen_prior_exam(tmp_path):
     assert report_exam_ids(EXAM, store) == [EXAM]
     store.save(_choice({}))
     assert report_exam_ids(EXAM, store) == [EXAM, PRIOR]
+
+
+def test_a_number_used_by_several_studies_is_never_proposed():
+    """The prior exam reuses number 21 in another study: 21 cannot be told apart, so the Dixon is not found."""
+    catalog = FakeCatalog({EXAM: CATALOG.series_by_exam[EXAM], PRIOR: dict(CATALOG.series_by_exam[PRIOR])})
+    catalog.show_series_extra = [SeriesSummary("DIXON_FOREARM", "21")]
+    original = catalog.show_series
+    catalog.show_series = lambda exam_id: original(exam_id) + (catalog.show_series_extra if exam_id == PRIOR else [])
+
+    [check] = check_prior_exam(EXAM, {("thighs", "dixon3pt"): BlockSeries((18, 19))}, PRIOR, catalog, MemoryQCReviewStore())
+
+    assert (check.proposed, check.problem) == (None, SeriesProblem.MISSING)
