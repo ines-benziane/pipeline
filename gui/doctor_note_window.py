@@ -34,16 +34,21 @@ IMAGE_TYPES = [("Images", "*.png *.jpg *.jpeg *.tif *.tiff *.bmp"), ("Tous les f
 _open_windows = {}   # exam_id -> its note window while it is open: one window per exam
 
 
-def open_doctor_note_window(parent, exam_id, note_store=None, qc_store=None):
+def open_doctor_note_window(parent, exam_id, note_store=None, qc_store=None, *, block=None, on_saved=None):
     """The note window of the exam, on the file stores unless others are given (tests).
+    block: (segment, method) whose tab is shown first. on_saved(): called after notes are saved.
     Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
     window = _open_windows.get(exam_id)
     if window is not None and window.top.winfo_exists():
+        window.show_block(block)
+        if on_saved is not None:
+            window.on_saved = on_saved
         bring_back(window.top)
         return window
     note_store = note_store if note_store is not None else FileDoctorNoteStore()
     qc_store = qc_store if qc_store is not None else FileQCReviewStore()
-    window = DoctorNoteWindow(parent, exam_id, note_store, qc_store)
+    window = DoctorNoteWindow(parent, exam_id, note_store, qc_store, on_saved)
+    window.show_block(block)
     _open_windows[exam_id] = window
     return window
 
@@ -170,9 +175,10 @@ class NoteTab:
 class DoctorNoteWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, note_store, qc_store):
+    def __init__(self, parent, exam_id, note_store, qc_store, on_saved=None):
         self.exam_id = exam_id
         self.note_store = note_store
+        self.on_saved = on_saved
         self.author = getpass.getuser()
         self.top = tk.Toplevel(parent, bg=BG)
         self.top.title(f"MuReport · Note du médecin · {exam_id}")
@@ -187,10 +193,17 @@ class DoctorNoteWindow:
                   font=("Helvetica", 11, "bold"), command=self._save).pack(side=tk.RIGHT)
         tk.Label(actions, text="Chaque onglet modifié est enregistré. La note paraît dans le prochain rapport généré.",
                  bg=BG, fg=GREY).pack(side=tk.LEFT)
-        notebook = ttk.Notebook(self.top)
-        notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
-        self.tabs = [NoteTab(notebook, exam_id, segment, method, note_store, qc_store) for segment, method in BLOCKS]
+        self.notebook = ttk.Notebook(self.top)
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
+        self.tabs = [NoteTab(self.notebook, exam_id, segment, method, note_store, qc_store)
+                     for segment, method in BLOCKS]
         self._fit_to_screen()
+
+    def show_block(self, block):
+        """Bring the tab of block (segment, method) to the front; None: leave the tabs as they are."""
+        for tab in self.tabs:
+            if (tab.segment, tab.method) == block:
+                self.notebook.select(tab.frame)
 
     def _fit_to_screen(self):
         """Open at the size the content needs, but never larger than the screen (it then stays resizable)."""
@@ -225,3 +238,5 @@ class DoctorNoteWindow:
             tab.saved = note
         messagebox.showinfo("Note du médecin", f"{len(to_save)} note(s) enregistrée(s) pour l'examen {self.exam_id}.",
                             parent=self.top)
+        if self.on_saved is not None:
+            self.on_saved()

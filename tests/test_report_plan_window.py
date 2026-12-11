@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gui"))   # the GUI imports its neighbours as top-level modules
+import doctor_note_window as dnw  # noqa: E402
 import report_plan_window as rpw  # noqa: E402
 
 from adapters.storage.file_doctor_note_store import FileDoctorNoteStore  # noqa: E402
@@ -24,6 +25,7 @@ FF_T, FF_L = ("thighs", "dixon3pt"), ("legs", "dixon3pt")
 @pytest.fixture(autouse=True)
 def _no_window_left_open(monkeypatch):
     monkeypatch.setattr(rpw, "_open_windows", {})
+    monkeypatch.setattr(dnw, "_open_windows", {})
 
 
 @pytest.fixture
@@ -31,6 +33,7 @@ def dialogs(monkeypatch):
     shown = []
     for kind in ("showinfo", "showwarning", "showerror"):
         monkeypatch.setattr(rpw.messagebox, kind, lambda title, message, kind=kind, **kw: shown.append((kind, message)))
+        monkeypatch.setattr(dnw.messagebox, kind, lambda title, message, kind=kind, **kw: shown.append((kind, message)))
     return shown
 
 
@@ -128,3 +131,26 @@ def test_one_window_per_exam(tk_root, stores):
 def test_run_date_from_job_id():
     assert rpw._run_date(f"{EXAM}-20261211-093000-ab12") == "11/12/2026"
     assert rpw._run_date(None) == "?"
+
+
+def test_a_note_written_from_here_comes_in_ticked_and_the_other_boxes_stay(tk_root, stores, dialogs):
+    """Legs T2 has no result, the doctor writes a note on it from the report window; legs FF was unticked before."""
+    window = _open(tk_root, stores, [])
+    try:
+        window.rows[2].kept.set(False)
+        window._write_note(("legs", "t2map_3exp"))
+        notes = dnw._open_windows[EXAM]
+        tab = notes.tabs[3]
+        assert notes.notebook.select() == str(tab.frame)      # opened on the block's tab
+        tab.text.insert("1.0", "Jambes non acquises.")
+        notes._save()
+
+        legs_t2 = window.rows[3]
+        assert legs_t2.note_box is not None and legs_t2.note.get()
+        assert not window.rows[2].kept.get()                  # the box changed before is kept
+        window._generate()
+        assert stores["choice_store"].load(EXAM).left_out_notes == ()
+    finally:
+        for top in (window.top, notes.top):
+            if top.winfo_exists():
+                top.destroy()

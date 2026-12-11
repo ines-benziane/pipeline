@@ -198,7 +198,7 @@ class MainApp():
             self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
         self._set_review_status("")
-        open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report())
+        open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report(after_qc=True))
 
     def _on_doctor_note(self):
         """Open the doctor's note window on the exam of the bottom part."""
@@ -313,15 +313,16 @@ class MainApp():
                 self._exam_id_entry.delete(0, tk.END)
                 self._exam_id_entry.insert(0, exam_id)
 
-    def _on_generate_report(self):
+    def _on_generate_report(self, after_qc=False):
         """Validate exam_id + report dir, then show what the report will contain; the user generates it there."""
         exam_id = self._review_exam_id()
         report_dir = self._report_dir_entry.get().strip()
         missing = [name for name, value in [("Exam ID", exam_id), ("Report output directory", report_dir)] if not value]
         if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
             self._set_review_status("Missing field: " + ", ".join(missing))
-            messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report.\n"
-                                   "A QC just validated is already saved.", parent=self.root)
+            saved = "\nThe QC you just validated is saved." if after_qc else ""
+            messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report."
+                                   + saved, parent=self.root)
             return
         open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir))
 

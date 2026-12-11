@@ -13,6 +13,7 @@ from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
 from adapters.storage.file_prior_exam_store import FilePriorExamStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from adapters.storage.file_report_choice_store import FileReportChoiceStore
+from doctor_note_window import open_doctor_note_window
 from runner.application.report_plan import plan_report
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.report_plan import Availability, ReportChoice
@@ -50,9 +51,9 @@ def open_report_plan_window(parent, exam_id, on_generate, *, qc_store=None, note
 
 
 class PlanRow:
-    """One block: can it appear, is it kept, its note, the prior exam."""
+    """One block: can it appear, is it kept, its note (written from here too), the prior exam."""
 
-    def __init__(self, parent, row, plan, prior_chosen):
+    def __init__(self, parent, row, plan, prior_chosen, write_note):
         self.plan = plan
         available = plan.availability is Availability.SHOWN
         self.kept = tk.BooleanVar(value=plan.included)
@@ -67,14 +68,17 @@ class PlanRow:
         else:
             text, colour = WHY_NOT[plan.availability]
         tk.Label(parent, text=text, bg=BG, fg=colour, anchor="w").grid(row=row, column=1, sticky="w", padx=12)
+        tk.Button(parent, text="Modifier la note du médecin" if plan.has_note else "Écrire la note du médecin", bg="#e4e6e9", fg=PRIMARY,
+                  relief="flat", padx=8, command=lambda: write_note((plan.segment, plan.method))).grid(
+            row=row, column=2, sticky="w", padx=(12, 0))
         self.note_box = None
         if plan.has_note:
-            self.note_box = tk.Checkbutton(parent, text="note du médecin", variable=self.note, bg=BG, anchor="w")
-            self.note_box.grid(row=row, column=2, sticky="w", padx=12)
-        if prior_chosen and available:
-            prior = "antérieur comparé" if plan.prior_shown else "antérieur : non calculé ou QC à faire"
+            self.note_box = tk.Checkbutton(parent, text="dans le rapport", variable=self.note, bg=BG, anchor="w")
+            self.note_box.grid(row=row, column=3, sticky="w", padx=6)
+            prior = ("comparé à l'examen antérieur" if plan.prior_shown
+                     else "pas de comparaison : antérieur non calculé ou QC à faire")
             tk.Label(parent, text=prior, bg=BG, fg=GREEN if plan.prior_shown else GREY, anchor="w").grid(
-                row=row, column=3, sticky="w", padx=12)
+                row=row, column=4, sticky="w", padx=12)
         self._kept_changed()
 
     def _kept_changed(self):
@@ -94,9 +98,12 @@ class ReportPlanWindow:
     """Secondary window of MuReport, opened on one exam."""
 
     def __init__(self, parent, exam_id, on_generate, qc_store, note_store, prior_store, choice_store):
-        self.exam_id, self.on_generate, self.choice_store = exam_id, on_generate, choice_store
-        plans = plan_report(exam_id, qc_store, note_store, prior_store, choice_store)
+        self.exam_id, self.on_generate = exam_id, on_generate
+        self.stores = dict(qc_store=qc_store, note_store=note_store, prior_store=prior_store, choice_store=choice_store)
+        self.choice_store = choice_store
+        plans = plan_report(exam_id, **self.stores)
         prior = prior_store.load(exam_id)
+        self.prior_chosen = prior is not None
         self.top = tk.Toplevel(parent, bg=BG)
         self.top.title(f"MuReport · Rapport · {exam_id}")
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
@@ -119,13 +126,39 @@ class ReportPlanWindow:
         compared = (f"Comparé à l'examen du {_french_date(prior.prior_date)} ({prior.prior_id})" if prior
                     else "Aucun examen antérieur choisi (bouton Antécédent)")
         tk.Label(body, text=compared, bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X, pady=(0, 8))
-        grid = tk.Frame(body, bg=BG)
-        grid.pack(fill=tk.X)
-        self.rows = [PlanRow(grid, row, plan, prior is not None) for row, plan in enumerate(plans)]
+        self.grid = tk.Frame(body, bg=BG)
+        self.grid.pack(fill=tk.X)
+        self.rows = self._make_rows(plans)
         if not any(p.availability is Availability.SHOWN for p in plans):
             tk.Label(body, text="Aucun bloc ne peut paraître : fais d'abord le Contrôle qualité.", bg=BG, fg=RED,
                      anchor="w").pack(fill=tk.X, pady=(8, 0))
             self.generate_button.config(state="disabled")
+
+    def _make_rows(self, plans):
+        return [PlanRow(self.grid, row, plan, self.prior_chosen, self._write_note) for row, plan in enumerate(plans)]
+
+    def _write_note(self, block):
+        """The note window, on this block's tab; the rows are refreshed once a note is saved."""
+        open_doctor_note_window(self.top, self.exam_id, self.stores["note_store"], self.stores["qc_store"],
+                                block=block, on_saved=self.refresh_notes)
+
+    def refresh_notes(self):
+        """Read the notes again, keeping the boxes the user already changed here (nothing is saved before Générer).
+        A new note comes in ticked."""
+        if not self.top.winfo_exists():
+            return
+        before = {(r.plan.segment, r.plan.method): r for r in self.rows}
+        ticked = {key: (row.kept.get(), row.note.get(), row.plan.has_note) for key, row in before.items()}
+        for widget in self.grid.winfo_children():
+            widget.destroy()
+        self.rows = self._make_rows(plan_report(self.exam_id, **self.stores))
+        for row in self.rows:
+            kept, note, had_note = ticked[(row.plan.segment, row.plan.method)]
+            if row.plan.availability is Availability.SHOWN:
+                row.kept.set(kept)
+            if had_note and row.plan.has_note:
+                row.note.set(note)
+            row._kept_changed()
 
     def _generate(self):
         blocks, notes = [], []
