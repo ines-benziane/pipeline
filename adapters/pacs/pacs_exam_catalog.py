@@ -32,13 +32,9 @@ class PacsExamCatalog(ExamCatalog):
                   for ds in result if ds.get("SeriesNumber") not in (None, "")]
         return sorted(series, key=lambda s: int(s.series_id))
 
-    def find_related_exams(self, exam_id):
-        """Other exams of the same patient (same name AND same birth date on the PACS), oldest first.
-        The exam itself is not in the list. Error messages never contain the patient's name."""
-        # 1. identity of the exam
-        studies = self.finder.search_data(SearchCriteria(level="STUDY", patient_id=exam_id))
-        if not studies:
-            raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
+    def _related_to(self, exam_id, studies):
+        """The other exams of the patient of these studies (same name and birth date), oldest first.
+        `studies`: the exam's own studies, already found (asked once, used by both public methods)."""
         identities = {_identity(ds) for ds in studies}
         if len(identities) > 1:
             raise AmbiguousExamError(f"{exam_id}: {len(identities)} different identities on the PACS")
@@ -47,7 +43,7 @@ class PacsExamCatalog(ExamCatalog):
         # an empty name in a C-FIND matches EVERY patient: never search with it
         if not identity[0] or not identity[1]:
             raise AmbiguousExamError(f"{exam_id}: no name or no birth date on the PACS, related exams cannot be searched",
-                                     hint="give the earlier exam IDs by hand")
+                                        hint="give the earlier exam IDs by hand")
 
         # 2. every study with this name; 3. same name and birth date, other exam
         related = {}
@@ -65,13 +61,22 @@ class PacsExamCatalog(ExamCatalog):
                 )
         return sorted(related.values(), key=lambda exam: exam.exam_date)
 
+    def find_related_exams(self, exam_id):
+        """Other exams of the same patient (same name AND same birth date on the PACS), oldest first.
+        The exam itself is not in the list. Error messages never contain the patient's name."""
+        # 1. identity of the exam
+        studies = self.finder.search_data(SearchCriteria(level="STUDY", patient_id=exam_id))
+        if not studies:
+            raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
+        return self._related_to(exam_id, studies)
+
     def find_prior_exams(self, exam_id):
         """The related exams done before this one (same patient, earlier study date), oldest first."""
         studies = self.finder.search_data(SearchCriteria(level="STUDY", patient_id=exam_id))
         if not studies:
             raise ExamNotFoundError(exam_id)
         exam_date = min(_iso_date(str(ds.get("StudyDate", ""))) for ds in studies)
-        return [exam for exam in self.find_related_exams(exam_id) if exam.exam_date < exam_date]
+        return [exam for exam in self._related_to(exam_id, studies) if exam.exam_date < exam_date]   # studies asked once
 
 
 def _identity(ds):

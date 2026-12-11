@@ -43,6 +43,18 @@ def _no_window_left_open(monkeypatch):
     monkeypatch.setattr(pew, "_open_windows", {})
 
 
+@pytest.fixture(autouse=True)
+def _pacs_answers_at_once(monkeypatch):
+    """The PACS searches run in a thread in real use; here they answer at once, on the test's thread."""
+    def at_once(top, work, done):
+        try:
+            result, error = work(), None
+        except Exception as e:
+            result, error = None, e
+        done(result, error)
+    monkeypatch.setattr(pew, "_in_background", at_once)
+
+
 @pytest.fixture
 def dialogs(monkeypatch):
     class Shown(list):
@@ -155,13 +167,31 @@ def test_the_choice_is_shown_again_when_the_window_is_reopened(root, tmp_path, d
 
 
 def test_no_prior_exam_on_the_pacs(root, tmp_path, dialogs):
-    assert _open(root, tmp_path, catalog=FakeCatalog(related=[])) is None
-    assert dialogs[-1][0] == "showinfo"
+    window = _open(root, tmp_path, catalog=FakeCatalog(related=[]))
+    assert dialogs[-1][0] == "showinfo" and not window.top.winfo_exists()      # said, then closed
 
 
 def test_pacs_cannot_tell(root, tmp_path, dialogs):
-    assert _open(root, tmp_path, catalog=FakeCatalog(error=AmbiguousExamError("no name on the PACS"))) is None
-    assert dialogs[-1][0] == "showerror"
+    window = _open(root, tmp_path, catalog=FakeCatalog(error=AmbiguousExamError("no name on the PACS")))
+    assert dialogs[-1][0] == "showerror" and not window.top.winfo_exists()
+
+
+def test_the_window_opens_before_the_pacs_answers(root, tmp_path, dialogs, monkeypatch):
+    """The PACS search is left pending: the window is already there and says it is searching."""
+    monkeypatch.setattr(pew, "_in_background", lambda top, work, done: None)
+    window = _open(root, tmp_path)
+    assert window.top.winfo_exists() and "Recherche des examens antérieurs" in window.searching.cget("text")
+
+
+def test_the_current_exam_series_are_asked_once_per_window(root, tmp_path, dialogs):
+    catalog = FakeCatalog()
+    asked = []
+    original = catalog.show_series
+    catalog.show_series = lambda exam_id: asked.append(exam_id) or original(exam_id)
+    window = _open(root, tmp_path, catalog=catalog)
+    _select(window, OLDER)
+    _select(window, PRIOR)
+    assert asked.count(EXAM) == 1
 
 
 def test_nothing_to_compare_before_the_run_points_to_the_sections_and_the_other_button(root, tmp_path, dialogs):
@@ -195,5 +225,4 @@ def test_a_number_used_by_several_studies_is_marked_in_the_list(root, tmp_path, 
 def test_the_cursor_goes_to_the_first_series_box_left_empty(root, tmp_path, dialogs):
     window = _open(root, tmp_path)
     _select(window, PRIOR)
-    root.update()
-    assert window.top.focus_get() is _row(window, "legs", "dixon3pt").series_entry
+    assert window._first_empty_entry() is _row(window, "legs", "dixon3pt").series_entry

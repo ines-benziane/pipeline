@@ -93,3 +93,10 @@ def test_prior_exams_are_only_the_earlier_ones():
     """A later exam of the same patient is not a prior exam: the report would compare backwards."""
     find = FakeFind([_study("CL0TEST", "20250612"), _study("CL0OLD", "20240108"), _study("CL0NEW", "20261203")])
     assert [e.exam_id for e in PacsExamCatalog(find).find_prior_exams("CL0TEST")] == ["CL0OLD"]
+
+
+def test_prior_exams_ask_the_pacs_twice_not_three_times():
+    """The exam's own studies are asked once: for its date AND for the patient's name and birth date."""
+    find = FakeFind([_study("CL0TEST", "20250612"), _study("CL0OLD", "20240108")])
+    PacsExamCatalog(find).find_prior_exams("CL0TEST")
+    assert find.asked == [("STUDY", "CL0TEST", None), ("STUDY", None, NAME)]

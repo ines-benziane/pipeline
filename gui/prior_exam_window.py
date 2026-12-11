@@ -7,6 +7,7 @@ faire / à calculer) and, for the blocks to compute, the prior exam's series fou
 user confirms or types. The choice is kept by the prior exam store; nothing is computed by this window."""
 
 import getpass
+import threading
 from collections import Counter
 import tkinter as tk
 from datetime import datetime
@@ -17,7 +18,6 @@ from adapters.storage.file_prior_exam_store import FilePriorExamStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.application.prior_exam_checking import check_prior_exam
 from runner.domain.blocks import BIOMARKERS
-from runner.domain.errors import PipelineError
 from runner.domain.prior_exam import BlockSeries, BlockState, PriorExamChoice, SeriesProblem
 from runner.parsing import parse_series
 from widgets import bring_back
@@ -46,7 +46,8 @@ NO_BLOCK_AFTER_RUN = "Aucun résultat récent pour cet examen : lance d'abord so
 
 def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=None, prior_store=None,
                            on_compute=None, on_saved=None):
-    """The prior exam window of exam_id, or None after telling why there is nothing to choose.
+    """The prior exam window of exam_id, opened at once: the PACS is searched in the background (it takes a few
+    seconds) and the window says so meanwhile. None when the current exam has no block to compare.
     current: {(segment, method): BlockSeries} of the current exam (sections before the Run, runs afterwards).
     on_compute(exam_id): given at report time only; offered after saving when blocks are left to compute.
     on_saved(choice): called once the choice is saved (the main window shows it under the sections)."""
@@ -58,17 +59,8 @@ def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=N
         message = NO_BLOCK_AFTER_RUN if on_compute is not None else NO_BLOCK_BEFORE_RUN   # door 2 / door 1
         messagebox.showinfo("Antécédent", message, parent=parent)
         return None
-    catalog = catalog if catalog is not None else PacsExamCatalog()
-    try:
-        related = catalog.find_prior_exams(exam_id)
-    except PipelineError as error:
-        messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=parent)
-        return None
-    if not related:
-        messagebox.showinfo("Antécédent", f"Aucun examen antérieur trouvé au PACS pour le patient de {exam_id}.",
-                            parent=parent)
-        return None
-    window = PriorExamWindow(parent, exam_id, current, related, catalog,
+    catalog = _CachedCatalog(catalog if catalog is not None else PacsExamCatalog())
+    window = PriorExamWindow(parent, exam_id, current, catalog,
                              qc_store if qc_store is not None else FileQCReviewStore(),
                              prior_store if prior_store is not None else FilePriorExamStore(), on_compute, on_saved)
     _open_windows[exam_id] = window
@@ -119,9 +111,8 @@ class BlockRow:
 class PriorExamWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, current, related, catalog, qc_store, prior_store, on_compute=None,
-                 on_saved=None):
-        self.exam_id, self.current, self.related = exam_id, current, related
+    def __init__(self, parent, exam_id, current, catalog, qc_store, prior_store, on_compute=None, on_saved=None):
+        self.exam_id, self.current, self.related = exam_id, current, []
         self.catalog, self.qc_store, self.prior_store = catalog, qc_store, prior_store
         self.on_compute, self.on_saved = on_compute, on_saved
         self.saved = prior_store.load(exam_id)
@@ -143,31 +134,59 @@ class PriorExamWindow:
         body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
         body.pack(fill=tk.BOTH, expand=True)
         tk.Label(body, text="Examens antérieurs du patient (PACS)", bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X)
+        self.searching = tk.Label(body, text="Recherche des examens antérieurs au PACS...", bg=BG, fg=ORANGE,
+                                  anchor="w")
+        self.searching.pack(fill=tk.X)
+        self.exams = tk.Frame(body, bg=BG)
+        self.exams.pack(fill=tk.X)
         self.choice = tk.StringVar(value=self.saved.prior_id if self.saved else "")
-        for exam in related:
-            mark = "   ← choix actuel" if self.saved and exam.exam_id == self.saved.prior_id else ""
-            tk.Radiobutton(body, text=f"{_french_date(exam.exam_date)} · {exam.description or 'sans description'}"
-                           f" · {exam.exam_id}{mark}", variable=self.choice, value=exam.exam_id, bg=BG,
-                           anchor="w", command=self._show_blocks).pack(fill=tk.X)
         self.blocks = tk.Frame(body, bg=BG, pady=10)
         self.blocks.pack(fill=tk.X)
         self.prior_list = tk.Label(body, text="", bg=BG, fg=GREY, justify="left", anchor="w", font=("Courier", 10))
         self.prior_list.pack(fill=tk.X)
+        _in_background(self.top, lambda: self.catalog.find_prior_exams(exam_id), self._show_exams)
+
+    def _show_exams(self, related, error):
+        """The prior exams found at the PACS (back on the Tk thread), or why there are none."""
+        self.searching.config(text="")
+        if error is not None or not related:
+            text = (f"Recherche au PACS impossible :\n{error}" if error is not None
+                    else f"Aucun examen antérieur trouvé au PACS pour le patient de {self.exam_id}.")
+            (messagebox.showerror if error is not None else messagebox.showinfo)("Antécédent", text, parent=self.top)
+            self.top.destroy()
+            return
+        self.related = related
+        for exam in related:
+            mark = "   (choix actuel)" if self.saved and exam.exam_id == self.saved.prior_id else ""
+            tk.Radiobutton(self.exams, text=f"{_french_date(exam.exam_date)} · {exam.description or 'sans description'}"
+                           f" · {exam.exam_id}{mark}", variable=self.choice, value=exam.exam_id, bg=BG,
+                           anchor="w", command=self._show_blocks).pack(fill=tk.X)
         if self.choice.get():
             self._show_blocks()
 
     def _show_blocks(self):
-        """What is left to do for the selected exam, block by block (asks the PACS for both exams' series)."""
+        """What is left to do for the selected exam, block by block. Both exams' series are asked to the PACS in
+        the background (the current exam's only once per window)."""
         for child in self.blocks.winfo_children():
             child.destroy()
         self.rows = []
+        self.prior_list.config(text="")
         prior_id = self.choice.get()
-        try:
-            checks = check_prior_exam(self.exam_id, self.current, prior_id, self.catalog, self.qc_store)
-            prior_series = self.catalog.show_series(prior_id)
-        except PipelineError as error:
+        self.searching.config(text="Recherche des séries au PACS...")
+
+        def work():
+            return (check_prior_exam(self.exam_id, self.current, prior_id, self.catalog, self.qc_store),
+                    self.catalog.show_series(prior_id))
+        _in_background(self.top, work, lambda result, error: self._fill_blocks(prior_id, result, error))
+
+    def _fill_blocks(self, prior_id, result, error):
+        if prior_id != self.choice.get():
+            return                      # another exam was clicked meanwhile: its own answer will fill the blocks
+        self.searching.config(text="")
+        if error is not None:
             messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=self.top)
             return
+        checks, prior_series = result
         for row, check in enumerate(checks):
             self.rows.append(BlockRow(self.blocks, row, check))
         if self.saved and self.saved.prior_id == prior_id:          # series confirmed earlier: shown again
@@ -189,10 +208,13 @@ class PriorExamWindow:
         """Give the window the keyboard (xpra may leave it to the main window) and put the cursor in the first
         series box left empty, if any."""
         self.top.focus_force()
-        for row in self.rows:
-            if row.series_entry is not None and not row.series.get():
-                row.series_entry.focus_set()
-                return
+        entry = self._first_empty_entry()
+        if entry is not None:
+            entry.focus_set()
+
+    def _first_empty_entry(self):
+        return next((row.series_entry for row in self.rows if row.series_entry is not None and not row.series.get()),
+                    None)
 
     def _save(self):
         prior_id = self.choice.get()
@@ -238,6 +260,46 @@ class PriorExamWindow:
             self.top.destroy()
         except tk.TclError:
             pass            # the window or MuReport closed while the message was opening: the choice is saved
+
+
+class _CachedCatalog:
+    """The PACS catalog, each exam's series asked once per window (clicking several prior exams asks the current
+    exam's series again otherwise)."""
+
+    def __init__(self, catalog):
+        self.catalog = catalog
+        self._series = {}
+
+    def find_prior_exams(self, exam_id):
+        return self.catalog.find_prior_exams(exam_id)
+
+    def show_series(self, exam_id):
+        if exam_id not in self._series:
+            self._series[exam_id] = self.catalog.show_series(exam_id)
+        return self._series[exam_id]
+
+
+def _in_background(top, work, done):
+    """Run work() in a thread (a PACS search takes seconds: MuReport must not freeze), then done(result, error)
+    back on the Tk thread. Nothing is called if the window was closed meanwhile."""
+    box = {}
+
+    def target():
+        try:
+            box["result"] = work()
+        except Exception as error:      # shown to the user by done(); not raised in a thread where nobody sees it
+            box["error"] = error
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+
+    def poll():
+        if not top.winfo_exists():
+            return
+        if thread.is_alive():
+            top.after(100, poll)
+            return
+        done(box.get("result"), box.get("error"))
+    top.after(100, poll)
 
 
 def _entry(parent, variable):
