@@ -17,7 +17,7 @@ from doctor_note_window import open_doctor_note_window
 from runner.application.report_plan import plan_report
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.report_plan import Availability, ReportChoice
-from widgets import bring_back
+from widgets import bring_back, in_background
 
 PRIMARY = "#2c3e50"   # same colours as the other windows
 BG = "#f5f6f8"
@@ -73,7 +73,7 @@ class PlanRow:
             row=row, column=2, sticky="w", padx=(12, 0))
         self.note_box = None
         if plan.has_note:
-            self.note_box = tk.Checkbutton(parent, text="dans le rapport", variable=self.note, bg=BG, anchor="w")
+            self.note_box = tk.Checkbutton(parent, text="Mettre la note dans le rapport", variable=self.note, bg=BG, anchor="w")
             self.note_box.grid(row=row, column=3, sticky="w", padx=6)
             prior = ("comparé à l'examen antérieur" if plan.prior_shown
                      else "pas de comparaison : antérieur non calculé ou QC à faire")
@@ -101,9 +101,7 @@ class ReportPlanWindow:
         self.exam_id, self.on_generate = exam_id, on_generate
         self.stores = dict(qc_store=qc_store, note_store=note_store, prior_store=prior_store, choice_store=choice_store)
         self.choice_store = choice_store
-        plans = plan_report(exam_id, **self.stores)
-        prior = prior_store.load(exam_id)
-        self.prior_chosen = prior is not None
+        self.rows, self.prior_chosen = [], False
         self.top = tk.Toplevel(parent, bg=BG)
         self.top.title(f"MuReport · Rapport · {exam_id}")
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
@@ -116,23 +114,38 @@ class ReportPlanWindow:
         self.generate_button = tk.Button(actions, text="Générer le PDF", bg=PRIMARY, fg="white", relief="flat",
                                          padx=18, pady=4, font=("Helvetica", 11, "bold"), command=self._generate)
         self.generate_button.pack(side=tk.RIGHT)
+        self.generate_button.config(state="disabled")           # until the plan is read
         tk.Button(actions, text="Annuler", bg="#e4e6e9", fg=PRIMARY, relief="flat", padx=12, pady=4,
                   command=self.top.destroy).pack(side=tk.RIGHT, padx=8)
         tk.Label(actions, text="Ce choix est gardé pour cet examen : le prochain rapport sera le même.",
                  bg=BG, fg=GREY).pack(side=tk.LEFT)
 
-        body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
-        body.pack(fill=tk.BOTH, expand=True)
-        compared = (f"Comparé à l'examen du {_french_date(prior.prior_date)} ({prior.prior_id})" if prior
-                    else "Aucun examen antérieur choisi (bouton Antécédent)")
-        tk.Label(body, text=compared, bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X, pady=(0, 8))
-        self.grid = tk.Frame(body, bg=BG)
+        self.body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
+        self.body.pack(fill=tk.BOTH, expand=True)
+        self.status = tk.Label(self.body, text="Lecture des résultats et des QC…", bg=BG, fg=GREY, anchor="w")
+        self.status.pack(fill=tk.X, pady=(0, 8))
+        self.grid = tk.Frame(self.body, bg=BG)
         self.grid.pack(fill=tk.X)
+        # the results are on the network share: read in the background, the window shows at once
+        in_background(self.top, self._read_plan, self._show_plan)
+
+    def _read_plan(self):
+        return plan_report(self.exam_id, **self.stores), self.stores["prior_store"].load(self.exam_id)
+
+    def _show_plan(self, result, error):
+        if error is not None:
+            self.status.config(text=f"Lecture impossible : {error}", fg=RED)
+            return
+        plans, prior = result
+        self.prior_chosen = prior is not None
+        self.status.config(fg=PRIMARY, text=f"Comparé à l'examen du {_french_date(prior.prior_date)} ({prior.prior_id})"
+                           if prior else "Aucun examen antérieur choisi (bouton Antécédent)")
         self.rows = self._make_rows(plans)
-        if not any(p.availability is Availability.SHOWN for p in plans):
-            tk.Label(body, text="Aucun bloc ne peut paraître : fais d'abord le Contrôle qualité.", bg=BG, fg=RED,
-                     anchor="w").pack(fill=tk.X, pady=(8, 0))
-            self.generate_button.config(state="disabled")
+        if any(p.availability is Availability.SHOWN for p in plans):
+            self.generate_button.config(state="normal")
+        else:
+            tk.Label(self.body, text="Aucun bloc ne peut paraître : fais d'abord le Contrôle qualité.", bg=BG,
+                     fg=RED, anchor="w").pack(fill=tk.X, pady=(8, 0))
 
     def _make_rows(self, plans):
         return [PlanRow(self.grid, row, plan, self.prior_chosen, self._write_note) for row, plan in enumerate(plans)]
@@ -147,11 +160,19 @@ class ReportPlanWindow:
         A new note comes in ticked."""
         if not self.top.winfo_exists():
             return
-        before = {(r.plan.segment, r.plan.method): r for r in self.rows}
-        ticked = {key: (row.kept.get(), row.note.get(), row.plan.has_note) for key, row in before.items()}
+        ticked = {(r.plan.segment, r.plan.method): (r.kept.get(), r.note.get(), r.plan.has_note) for r in self.rows}
+        self.generate_button.config(state="disabled")
+        in_background(self.top, lambda: plan_report(self.exam_id, **self.stores),
+                      lambda plans, error: self._show_notes(plans, error, ticked))
+
+    def _show_notes(self, plans, error, ticked):
+        self.generate_button.config(state="normal")
+        if error is not None:
+            messagebox.showerror("Rapport", f"Lecture impossible : {error}", parent=self.top)
+            return
         for widget in self.grid.winfo_children():
             widget.destroy()
-        self.rows = self._make_rows(plan_report(self.exam_id, **self.stores))
+        self.rows = self._make_rows(plans)
         for row in self.rows:
             kept, note, had_note = ticked[(row.plan.segment, row.plan.method)]
             if row.plan.availability is Availability.SHOWN:

@@ -52,7 +52,7 @@ def _pacs_answers_at_once(monkeypatch):
         except Exception as e:
             result, error = None, e
         done(result, error)
-    monkeypatch.setattr(pew, "_in_background", at_once)
+    monkeypatch.setattr(pew, "in_background", at_once)
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ def test_pacs_cannot_tell(root, tmp_path, dialogs):
 
 def test_the_window_opens_before_the_pacs_answers(root, tmp_path, dialogs, monkeypatch):
     """The PACS search is left pending: the window is already there and says it is searching."""
-    monkeypatch.setattr(pew, "_in_background", lambda top, work, done: None)
+    monkeypatch.setattr(pew, "in_background", lambda top, work, done: None)
     window = _open(root, tmp_path)
     assert window.top.winfo_exists() and "Recherche des examens antérieurs" in window.searching.cget("text")
 

@@ -15,6 +15,7 @@ class FileQCReviewStore(QCReviewStore):
     def __init__(self, result_dir: Path = RESULT_DIR, working_dir : Path = WORKDIR_ROOT):
         self.result_dir = Path(result_dir)
         self.working_dir = Path(working_dir)
+        self._read_cache = {}   # path -> ((modification time, size), content): a results file is read again only if it changed
 
     def save(self, qc: QCReview) -> None:
         """Write the QC in the results it checks: the original in the run folder, and the copy read by the
@@ -37,15 +38,26 @@ class FileQCReviewStore(QCReviewStore):
         paths = sorted(self.result_dir.glob(pattern))
         qcs = []
         for path in paths:
-            text = path.read_text(encoding="utf-8") #file -> text
-            data = json.loads(text)                 # text -> dict
+            data = self._read(path)
             for qc_data in data.get("qc_reviews", []):   # no key: never checked
                 qcs.append(_qc_from_dict(qc_data))       # dict -> QCReview
         return qcs
 
     def report_run_id(self, exam_id: str, segment: str, method: str) -> str | None:
         paths = sorted(self.result_dir.glob(f"{exam_id}_*_{segment}_{method}_*.json"))
-        return _job_id_of(paths[0]) if paths else None
+        return self._read(paths[0])["metadata"].get("job_id") if paths else None
+
+    def _read(self, path: Path) -> dict:
+        """The content of a results file. These files are large and on the network share: each one is read once,
+        and again only once its modification time changed (after a save, or a new run)."""
+        info = path.stat()
+        modified = (info.st_mtime_ns, info.st_size)   # size too: a share may round the time of two quick saves
+        cached = self._read_cache.get(path)
+        if cached is not None and cached[0] == modified:
+            return cached[1]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self._read_cache[path] = (modified, data)
+        return data
 
 def _job_id_of(path: Path) -> str | None:
     """The run that produced these results (None in results written before the job_id was recorded)."""

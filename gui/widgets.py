@@ -1,8 +1,9 @@
 """
 gui/widgets.py
-Small reusable widget helpers shared by mureport.py and sections.py.
+Small reusable widget helpers shared by the MuReport windows.
 """
 
+import threading
 import tkinter as tk
 
 
@@ -45,3 +46,26 @@ def bring_back(window):
     x, y = window.winfo_x(), window.winfo_y()
     for i, dx in enumerate((12, -12, 9, -9, 5, -5, 0)):
         window.after(40 * i, lambda dx=dx: window.winfo_exists() and window.geometry(f"+{x + dx}+{y}"))
+
+
+def in_background(top, work, done):
+    """Run work() in a thread, then done(result, error) back on the Tk thread. For what takes seconds (a PACS
+    search, results read on the network share): MuReport must not freeze. Nothing is called if top was closed."""
+    box = {}
+
+    def target():
+        try:
+            box["result"] = work()
+        except Exception as error:      # shown to the user by done(); not raised in a thread where nobody sees it
+            box["error"] = error
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+
+    def poll():
+        if not top.winfo_exists():
+            return
+        if thread.is_alive():
+            top.after(100, poll)
+            return
+        done(box.get("result"), box.get("error"))
+    top.after(100, poll)

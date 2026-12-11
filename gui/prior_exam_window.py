@@ -7,7 +7,6 @@ faire / à calculer) and, for the blocks to compute, the prior exam's series fou
 user confirms or types. The choice is kept by the prior exam store; nothing is computed by this window."""
 
 import getpass
-import threading
 from collections import Counter
 import tkinter as tk
 from datetime import datetime
@@ -20,7 +19,7 @@ from runner.application.prior_exam_checking import check_prior_exam
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.prior_exam import BlockSeries, BlockState, PriorExamChoice, SeriesProblem
 from runner.parsing import parse_series
-from widgets import bring_back
+from widgets import bring_back, in_background
 
 PRIMARY = "#2c3e50"   # same colours as the other windows
 BG = "#f5f6f8"
@@ -144,7 +143,7 @@ class PriorExamWindow:
         self.blocks.pack(fill=tk.X)
         self.prior_list = tk.Label(body, text="", bg=BG, fg=GREY, justify="left", anchor="w", font=("Courier", 10))
         self.prior_list.pack(fill=tk.X)
-        _in_background(self.top, lambda: self.catalog.find_prior_exams(exam_id), self._show_exams)
+        in_background(self.top, lambda: self.catalog.find_prior_exams(exam_id), self._show_exams)
 
     def _show_exams(self, related, error):
         """The prior exams found at the PACS (back on the Tk thread), or why there are none."""
@@ -177,7 +176,7 @@ class PriorExamWindow:
         def work():
             return (check_prior_exam(self.exam_id, self.current, prior_id, self.catalog, self.qc_store),
                     self.catalog.show_series(prior_id))
-        _in_background(self.top, work, lambda result, error: self._fill_blocks(prior_id, result, error))
+        in_background(self.top, work, lambda result, error: self._fill_blocks(prior_id, result, error))
 
     def _fill_blocks(self, prior_id, result, error):
         if prior_id != self.choice.get():
@@ -278,28 +277,6 @@ class _CachedCatalog:
             self._series[exam_id] = self.catalog.show_series(exam_id)
         return self._series[exam_id]
 
-
-def _in_background(top, work, done):
-    """Run work() in a thread (a PACS search takes seconds: MuReport must not freeze), then done(result, error)
-    back on the Tk thread. Nothing is called if the window was closed meanwhile."""
-    box = {}
-
-    def target():
-        try:
-            box["result"] = work()
-        except Exception as error:      # shown to the user by done(); not raised in a thread where nobody sees it
-            box["error"] = error
-    thread = threading.Thread(target=target, daemon=True)
-    thread.start()
-
-    def poll():
-        if not top.winfo_exists():
-            return
-        if thread.is_alive():
-            top.after(100, poll)
-            return
-        done(box.get("result"), box.get("error"))
-    top.after(100, poll)
 
 
 def _entry(parent, variable):

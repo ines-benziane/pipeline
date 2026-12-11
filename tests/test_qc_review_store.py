@@ -141,3 +141,26 @@ def test_report_run_is_the_run_of_the_results_the_report_reads(store, tmp_path):
 def test_results_written_before_job_id_have_no_report_run(store, tmp_path):
     (tmp_path / "results" / _name(segment="legs")).write_text(json.dumps({"metadata": {"exam_id": "EX"}}), encoding="utf-8")
     assert store.report_run_id("EX", "legs", "dixon3pt") is None
+
+
+# --- read cache: results files are large and on the network share
+
+def test_a_results_file_is_read_once_while_it_does_not_change(store, monkeypatch):
+    reads = []
+    real = type(store.result_dir).read_text
+    monkeypatch.setattr(type(store.result_dir), "read_text", lambda self, *a, **kw: reads.append(self) or real(self, *a, **kw))
+
+    store.report_run_id("EX", "thighs", "dixon3pt")
+    store.list_for_block("EX", "thighs", "dixon3pt")
+    store.report_run_id("EX", "thighs", "dixon3pt")
+
+    assert len(reads) == 1
+
+
+def test_a_results_file_is_read_again_once_it_changed(store, tmp_path):
+    assert store.list_for_block("EX", "thighs", "dixon3pt") == []
+    store.save(full_qc())
+    assert store.list_for_block("EX", "thighs", "dixon3pt") == [full_qc()]
+
+    _write_run(tmp_path, "job_rerun")          # a new run replaces the report's copy
+    assert store.report_run_id("EX", "thighs", "dixon3pt") == "job_rerun"

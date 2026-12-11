@@ -28,6 +28,18 @@ def _no_window_left_open(monkeypatch):
     monkeypatch.setattr(dnw, "_open_windows", {})
 
 
+@pytest.fixture(autouse=True)
+def _reads_at_once(monkeypatch):
+    """The results are read in a thread in real use; here at once, on the test's thread."""
+    def at_once(top, work, done):
+        try:
+            result, error = work(), None
+        except Exception as e:
+            result, error = None, e
+        done(result, error)
+    monkeypatch.setattr(rpw, "in_background", at_once)
+
+
 @pytest.fixture
 def dialogs(monkeypatch):
     shown = []
@@ -154,3 +166,13 @@ def test_a_note_written_from_here_comes_in_ticked_and_the_other_boxes_stay(tk_ro
         for top in (window.top, notes.top):
             if top.winfo_exists():
                 top.destroy()
+
+
+def test_the_window_shows_at_once_while_the_results_are_read(tk_root, stores, monkeypatch):
+    monkeypatch.setattr(rpw, "in_background", lambda top, work, done: None)   # the read never ends
+    window = _open(tk_root, stores, [])
+    try:
+        assert window.status.cget("text").startswith("Lecture")
+        assert str(window.generate_button.cget("state")) == "disabled"
+    finally:
+        window.top.destroy()
