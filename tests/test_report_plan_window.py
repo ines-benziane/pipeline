@@ -172,7 +172,8 @@ def test_the_window_shows_at_once_while_the_results_are_read(tk_root, stores, mo
     monkeypatch.setattr(rpw, "in_background", lambda top, work, done: None)   # the read never ends
     window = _open(tk_root, stores, [])
     try:
-        assert window.status.cget("text").startswith("Lecture")
+        assert window.reading.label.cget("text").startswith("Lecture")
+        assert window.reading.bar.winfo_manager() == "pack"     # the bar is shown
         assert str(window.generate_button.cget("state")) == "disabled"
     finally:
         window.top.destroy()

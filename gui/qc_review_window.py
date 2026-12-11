@@ -83,7 +83,7 @@ def _new_qc_id(exam_id):
 
 
 def _block_title(segment, method):
-    return f"{SEGMENT_NAMES[segment]} · {BIOMARKERS[method]} ({method})"
+    return f"{SEGMENT_NAMES[segment]} {BIOMARKERS[method]} ({method})"
 
 
 def _side_label(side):
@@ -108,7 +108,7 @@ def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=Non
     runs = [(exam_id, segment, method, job, "") for segment, method, job in runs_to_check(store, job_store, exam_id)]
     choice = prior_store.load(exam_id)
     if choice is not None:
-        label = f"Antérieur du {_french_date(choice.prior_date)} · "
+        label = f"Antérieur du {_french_date(choice.prior_date)} : "
         runs += [(choice.prior_id, segment, method, job, label)
                  for segment, method, job in runs_to_check(store, job_store, choice.prior_id)]
     if not runs:
@@ -308,8 +308,8 @@ class BlockForm:
         for index, error in enumerate(self.errors):
             chip = tk.Frame(self._chips, bg=CHIP, padx=6, pady=1)
             other = "fond" if error.other == BACKGROUND else error.other
-            tk.Label(chip, text=f"{error.muscle} / {other} · {_side_label(error.side)}", bg=CHIP, fg=PRIMARY).pack(side=tk.LEFT)
-            tk.Button(chip, text="✕", bg=CHIP, fg=GREY, relief="flat", bd=0, padx=2,
+            tk.Label(chip, text=f"{error.muscle} / {other}, {_side_label(error.side)}", bg=CHIP, fg=PRIMARY).pack(side=tk.LEFT)
+            tk.Button(chip, text="x", bg=CHIP, fg=GREY, relief="flat", bd=0, padx=2,
                       command=lambda i=index: self._remove_error(i)).pack(side=tk.LEFT)
             chip.pack(side=tk.LEFT, padx=(0, 6))
         self._changed()
@@ -324,7 +324,7 @@ class BlockForm:
         if not self._ready:
             return
         note = grade(self._error_counts(), GRADE_RULES)
-        self._grade_label.config(text=f"→ {note.value.upper()}", fg=GRADE_COLORS[note])
+        self._grade_label.config(text=f"Note : {note.value.upper()}", fg=GRADE_COLORS[note])
         accepted = self._seg_buttons[SegmentationDecision.ACCEPTED]
         if note is Grade.POOR:
             accepted.state(["disabled"])
@@ -388,7 +388,7 @@ class BlockForm:
         return self.qc_dir is not None and all((self.qc_dir / name).exists() for name in QC_FILES[self.method])
 
     def _show_overview(self):
-        OverviewViewer(self.frame, self._overview_path(), f"Aperçu · {self.title} · run {self.job.job_id}")
+        OverviewViewer(self.frame, self._overview_path(), f"Aperçu : {self.title}, run {self.job.job_id}")
 
     def _open_itksnap(self):
         """ITK-SNAP in the background (the QC window stays usable): map of the block, its segmentation, the labels."""
@@ -444,7 +444,7 @@ class QCReviewWindow:
         self.blocks = []
 
         self.top = tk.Toplevel(parent, class_="QCReview", bg=BG)
-        self.top.title(f"MuReport · Contrôle qualité · {exam_id}")
+        self.top.title(f"MuReport : Contrôle qualité ({exam_id})")
         self._style()
         self._build_header()
         body = tk.Frame(self.top, bg=BG, padx=12)
@@ -468,7 +468,7 @@ class QCReviewWindow:
     def _build_header(self):
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
         bar.pack(fill=tk.X)
-        tk.Label(bar, text="MuReport · Contrôle qualité", fg="white", bg=PRIMARY, font=("Helvetica", 13, "bold")).pack()
+        tk.Label(bar, text="MuReport : Contrôle qualité", fg="white", bg=PRIMARY, font=("Helvetica", 13, "bold")).pack()
         info = tk.Frame(self.top, bg=BG, pady=6, padx=12)
         info.pack(fill=tk.X)
         tk.Label(info, text=f"Examen {self.exam_id}", bg=BG, fg=PRIMARY, font=("Helvetica", 12, "bold")).pack(side=tk.LEFT)
@@ -498,7 +498,7 @@ class QCReviewWindow:
         if not self.top.winfo_exists():
             return
         elapsed = int((datetime.now() - self.started_at).total_seconds())
-        self._timer.config(text=f"⏱ {elapsed // 60:02d}:{elapsed % 60:02d}")
+        self._timer.config(text=f"Temps : {elapsed // 60:02d}:{elapsed % 60:02d}")
         self.top.after(1000, self._tick)
 
     def _resume_drafts(self):
@@ -516,14 +516,14 @@ class QCReviewWindow:
         for block, label in zip(self.blocks, self._summary_lines):
             name = block.title
             if not block.touched():
-                label.config(text=f"✖  {name} : non contrôlé, section retirée", fg=RED)
+                label.config(text=f"{name} : non contrôlé, section retirée", fg=RED)
             else:
                 plan = section_plan(block.to_qc(ReviewStatus.VALIDATED, self.author, self.started_at))
                 if plan.fate is SectionFate.SHOWN:
-                    label.config(text=f"✔  {name} : paraît", fg=GREEN)
+                    label.config(text=f"{name} : paraît", fg=GREEN)
                 else:
                     reason = f" ({plan.reason})" if plan.reason else ""
-                    label.config(text=f"✖  {name} : section retirée, {MENTIONS[plan.mention]}{reason}", fg=RED)
+                    label.config(text=f"{name} : section retirée, {MENTIONS[plan.mention]}{reason}", fg=RED)
 
     def _copy_into(self, target):
         """'Copier depuis...': entries of the other block of the same segment, through copy_entries."""

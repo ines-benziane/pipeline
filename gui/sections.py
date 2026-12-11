@@ -29,7 +29,7 @@ class SectionForm:
         self.acquisition_id_entry.bind("<FocusOut>", lambda event: self.refresh_title())
 
     def display_name(self):
-        """Human-readable label for this section, e.g. 'dixon3pt · thighs'."""
+        """Human-readable label for this section, e.g. 'dixon3pt (thighs)'."""
         method = self.get_value(self.method_entry)
         if not method:
             return self.default_name
@@ -39,7 +39,7 @@ class SectionForm:
             segment, _ = next(iter(seg_dict.items()))
         except Exception:
             return method
-        return f"{method} · {segment}"
+        return f"{method} ({segment})"
 
     def block(self):
         """(segment, method) of this section, or None while it is not filled in."""

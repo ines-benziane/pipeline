@@ -181,10 +181,10 @@ class DoctorNoteWindow:
         self.on_saved = on_saved
         self.author = getpass.getuser()
         self.top = tk.Toplevel(parent, bg=BG)
-        self.top.title(f"MuReport · Note du médecin · {exam_id}")
+        self.top.title(f"MuReport : Note du médecin ({exam_id})")
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
         bar.pack(fill=tk.X)
-        tk.Label(bar, text=f"Note du médecin · examen {exam_id}", fg="white", bg=PRIMARY,
+        tk.Label(bar, text=f"Note du médecin, examen {exam_id}", fg="white", bg=PRIMARY,
                  font=("Helvetica", 13, "bold")).pack()
         # the buttons are packed before the tabs, at the bottom: whatever the window size, "Enregistrer" stays visible
         actions = tk.Frame(self.top, bg=BG, pady=6)

@@ -19,7 +19,7 @@ from runner.application.prior_exam_checking import check_prior_exam
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.prior_exam import BlockSeries, BlockState, PriorExamChoice, SeriesProblem
 from runner.parsing import parse_series
-from widgets import bring_back, in_background
+from widgets import BusyLine, bring_back, in_background
 
 PRIMARY = "#2c3e50"   # same colours as the other windows
 BG = "#f5f6f8"
@@ -117,7 +117,7 @@ class PriorExamWindow:
         self.saved = prior_store.load(exam_id)
         self.rows = []
         self.top = tk.Toplevel(parent, bg=BG)
-        self.top.title(f"MuReport · Examen antérieur · {exam_id}")
+        self.top.title(f"MuReport : Examen antérieur ({exam_id})")
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
         bar.pack(fill=tk.X)
         tk.Label(bar, text=f"Examen antérieur de {exam_id}", fg="white", bg=PRIMARY,
@@ -133,9 +133,9 @@ class PriorExamWindow:
         body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
         body.pack(fill=tk.BOTH, expand=True)
         tk.Label(body, text="Examens antérieurs du patient (PACS)", bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X)
-        self.searching = tk.Label(body, text="Recherche des examens antérieurs au PACS...", bg=BG, fg=ORANGE,
-                                  anchor="w")
-        self.searching.pack(fill=tk.X)
+        self.searching = BusyLine(body, BG, ORANGE)
+        self.searching.frame.pack(fill=tk.X)
+        self.searching.show("Recherche des examens antérieurs au PACS...")
         self.exams = tk.Frame(body, bg=BG)
         self.exams.pack(fill=tk.X)
         self.choice = tk.StringVar(value=self.saved.prior_id if self.saved else "")
@@ -147,7 +147,7 @@ class PriorExamWindow:
 
     def _show_exams(self, related, error):
         """The prior exams found at the PACS (back on the Tk thread), or why there are none."""
-        self.searching.config(text="")
+        self.searching.hide()
         if error is not None or not related:
             text = (f"Recherche au PACS impossible :\n{error}" if error is not None
                     else f"Aucun examen antérieur trouvé au PACS pour le patient de {self.exam_id}.")
@@ -157,8 +157,8 @@ class PriorExamWindow:
         self.related = related
         for exam in related:
             mark = "   (choix actuel)" if self.saved and exam.exam_id == self.saved.prior_id else ""
-            tk.Radiobutton(self.exams, text=f"{_french_date(exam.exam_date)} · {exam.description or 'sans description'}"
-                           f" · {exam.exam_id}{mark}", variable=self.choice, value=exam.exam_id, bg=BG,
+            tk.Radiobutton(self.exams, text=f"{_french_date(exam.exam_date)}, {exam.description or 'sans description'}"
+                           f" ({exam.exam_id}){mark}", variable=self.choice, value=exam.exam_id, bg=BG,
                            anchor="w", command=self._show_blocks).pack(fill=tk.X)
         if self.choice.get():
             self._show_blocks()
@@ -171,7 +171,7 @@ class PriorExamWindow:
         self.rows = []
         self.prior_list.config(text="")
         prior_id = self.choice.get()
-        self.searching.config(text="Recherche des séries au PACS...")
+        self.searching.show("Recherche des séries au PACS...")
 
         def work():
             return (check_prior_exam(self.exam_id, self.current, prior_id, self.catalog, self.qc_store),
@@ -181,7 +181,7 @@ class PriorExamWindow:
     def _fill_blocks(self, prior_id, result, error):
         if prior_id != self.choice.get():
             return                      # another exam was clicked meanwhile: its own answer will fill the blocks
-        self.searching.config(text="")
+        self.searching.hide()
         if error is not None:
             messagebox.showerror("Antécédent", f"Recherche au PACS impossible :\n{error}", parent=self.top)
             return

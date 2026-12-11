@@ -12,7 +12,7 @@ from methods.t2map_3exp import T2Map3ExpMethod
 
 from sections import SectionForm
 from session import ReportSession
-from widgets import make_shadow_button
+from widgets import BusyLine, make_shadow_button
 from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
 from prior_exam_window import open_prior_exam_window
@@ -163,6 +163,9 @@ class MainApp():
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
         report_container.pack(pady=(0, 4))
+        # long work of the bottom part (report, prior exam): its own moving bar, next to its message
+        self._review_busy = BusyLine(self.root, BG, PRIMARY, style="Accent.Horizontal.TProgressbar")
+        self._review_busy.frame.pack(fill=tk.X, padx=10)
         # messages of the bottom part (QC, doctor's note, report) appear here, next to the fields they are about
         self._review_status_var = tk.StringVar(value="")
         tk.Label(self.root, textvariable=self._review_status_var, anchor="w", bg=BG).pack(fill=tk.X, padx=10, pady=(0, 6))
@@ -276,8 +279,8 @@ class MainApp():
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
         self._report_btn.config(state="disabled")
-        self._set_review_status(f"Computing the prior exam of {exam_id}...")
-        self._progress.start()
+        self._set_review_status("")
+        self._review_busy.show(f"Computing the prior exam of {exam_id}, please wait (do not close MuReport)...")
         self.session.run_prior_exam(exam_id, output_dir)
 
     def _on_manage(self):
@@ -295,6 +298,7 @@ class MainApp():
     def _finish(self, error):
         """Runs back on the main thread: stop progress, re-enable buttons, report the outcome."""
         self._progress.stop()
+        self._review_busy.hide()
         self._run_btn.config(state="normal")
         self._add_section_btn.config(state="normal")
         prior_only, self._prior_running = getattr(self, "_prior_running", False), False
@@ -331,13 +335,13 @@ class MainApp():
         self._report_btn.config(state="disabled")
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
-        self._set_review_status("Generating report...")
-        self._progress.start()
+        self._set_review_status("")
+        self._review_busy.show("Generating the report, please wait (do not close MuReport)...")
         self.session.generate_report(exam_id, report_dir)
 
     def _finish_report(self, error, pdf_path):
         """Runs back on the main thread: stop progress, re-enable buttons, report the outcome."""
-        self._progress.stop()
+        self._review_busy.hide()
         self._run_btn.config(state="normal")
         self._add_section_btn.config(state="normal")
         self._report_btn.config(state="normal")
@@ -346,6 +350,7 @@ class MainApp():
             messagebox.showerror("Error", error, parent=self.root)
         else:
             self._set_review_status(f"Report generated: {pdf_path}")
+            messagebox.showinfo("Report", f"The report is ready:\n{pdf_path}", parent=self.root)
 
 
 def _french_date(iso):

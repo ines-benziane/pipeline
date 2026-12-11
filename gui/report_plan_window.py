@@ -17,7 +17,7 @@ from doctor_note_window import open_doctor_note_window
 from runner.application.report_plan import plan_report
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.report_plan import Availability, ReportChoice
-from widgets import bring_back, in_background
+from widgets import BusyLine, bring_back, in_background
 
 PRIMARY = "#2c3e50"   # same colours as the other windows
 BG = "#f5f6f8"
@@ -103,7 +103,7 @@ class ReportPlanWindow:
         self.choice_store = choice_store
         self.rows, self.prior_chosen = [], False
         self.top = tk.Toplevel(parent, bg=BG)
-        self.top.title(f"MuReport · Rapport · {exam_id}")
+        self.top.title(f"MuReport : Rapport ({exam_id})")
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
         bar.pack(fill=tk.X)
         tk.Label(bar, text=f"Ce que contiendra le rapport de {exam_id}", fg="white", bg=PRIMARY,
@@ -122,7 +122,10 @@ class ReportPlanWindow:
 
         self.body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
         self.body.pack(fill=tk.BOTH, expand=True)
-        self.status = tk.Label(self.body, text="Lecture des résultats et des QC…", bg=BG, fg=GREY, anchor="w")
+        self.reading = BusyLine(self.body, BG, GREY)
+        self.reading.frame.pack(fill=tk.X)
+        self.reading.show("Lecture des résultats et des QC...")
+        self.status = tk.Label(self.body, text="", bg=BG, fg=PRIMARY, anchor="w")
         self.status.pack(fill=tk.X, pady=(0, 8))
         self.grid = tk.Frame(self.body, bg=BG)
         self.grid.pack(fill=tk.X)
@@ -133,6 +136,7 @@ class ReportPlanWindow:
         return plan_report(self.exam_id, **self.stores), self.stores["prior_store"].load(self.exam_id)
 
     def _show_plan(self, result, error):
+        self.reading.hide()
         if error is not None:
             self.status.config(text=f"Lecture impossible : {error}", fg=RED)
             return
@@ -162,10 +166,12 @@ class ReportPlanWindow:
             return
         ticked = {(r.plan.segment, r.plan.method): (r.kept.get(), r.note.get(), r.plan.has_note) for r in self.rows}
         self.generate_button.config(state="disabled")
+        self.reading.show("Lecture des notes...")
         in_background(self.top, lambda: plan_report(self.exam_id, **self.stores),
                       lambda plans, error: self._show_notes(plans, error, ticked))
 
     def _show_notes(self, plans, error, ticked):
+        self.reading.hide()
         self.generate_button.config(state="normal")
         if error is not None:
             messagebox.showerror("Rapport", f"Lecture impossible : {error}", parent=self.top)

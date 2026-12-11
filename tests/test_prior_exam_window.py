@@ -180,7 +180,7 @@ def test_the_window_opens_before_the_pacs_answers(root, tmp_path, dialogs, monke
     """The PACS search is left pending: the window is already there and says it is searching."""
     monkeypatch.setattr(pew, "in_background", lambda top, work, done: None)
     window = _open(root, tmp_path)
-    assert window.top.winfo_exists() and "Recherche des examens antérieurs" in window.searching.cget("text")
+    assert window.top.winfo_exists() and "Recherche des examens antérieurs" in window.searching.label.cget("text")
 
 
 def test_the_current_exam_series_are_asked_once_per_window(root, tmp_path, dialogs):

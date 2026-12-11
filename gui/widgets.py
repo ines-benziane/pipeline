@@ -5,6 +5,7 @@ Small reusable widget helpers shared by the MuReport windows.
 
 import threading
 import tkinter as tk
+from tkinter import ttk
 
 
 def make_shadow_button(parent, text, command, bg, fg, active_bg, width=None,
@@ -69,3 +70,24 @@ def in_background(top, work, done):
             return
         done(box.get("result"), box.get("error"))
     top.after(100, poll)
+
+
+class BusyLine:
+    """A message with a small bar going back and forth, so the user sees something is being searched or read."""
+
+    def __init__(self, parent, bg, fg, style=None):
+        self.frame = tk.Frame(parent, bg=bg)
+        self.label = tk.Label(self.frame, text="", bg=bg, fg=fg, anchor="w")
+        self.label.pack(side=tk.LEFT)
+        self.bar = ttk.Progressbar(self.frame, mode="indeterminate", length=120,
+                                   **({"style": style} if style else {}))
+
+    def show(self, text):
+        self.label.config(text=text)
+        self.bar.pack(side=tk.LEFT, padx=10)
+        self.bar.start(15)
+
+    def hide(self):
+        self.label.config(text="")
+        self.bar.stop()
+        self.bar.pack_forget()

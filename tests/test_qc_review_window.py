@@ -210,7 +210,7 @@ def test_summary_says_what_the_report_will_contain(window):
     _fill(_block(window, "thighs", "dixon3pt"))
     window._refresh_summary()
     lines = [label.cget("text") for label in window._summary_lines]
-    assert lines[0].startswith("✔") and "paraît" in lines[0]          # thighs FF filled and accepted
+    assert "paraît" in lines[0]          # thighs FF filled and accepted
     assert "non contrôlé" in lines[1]                                   # thighs T2 not filled
     assert len(lines) == 2                                              # legs not processed: no line
 
@@ -237,7 +237,7 @@ def test_the_blocks_of_the_chosen_prior_exam_are_checked_in_the_same_window(root
     prior_block = window.blocks[-1]
 
     assert [b.exam_id for b in window.blocks] == [EXAM, EXAM, prior]
-    assert prior_block.title.startswith("Antérieur du 12/06/2025 · ")
+    assert prior_block.title.startswith("Antérieur du 12/06/2025 : ")
     _fill(prior_block)
     window._validate()
     [qc] = _store(tmp_path).list_for_block(prior, "thighs", "dixon3pt")
