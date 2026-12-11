@@ -185,3 +185,33 @@ def test_doctor_notes_are_keyed_by_segment_and_biomarker_with_encoded_images(tmp
 def test_no_note_no_entry(tmp_path):
     from adapters.storage.file_doctor_note_store import FileDoctorNoteStore
     assert mrg.MedicalReportGenerator()._doctor_notes(FileDoctorNoteStore(tmp_path), "E2E001") == {}
+
+
+# --- report choice: blocks and notes the user left out of this report
+
+def test_a_block_left_out_by_the_user_is_not_in_the_report(tmp_path, monkeypatch, pdf_input):
+    monkeypatch.setattr(mrg, "get_exam", lambda *args, **kwargs: [_section("thighs", "dixon3pt"),
+                                                                  _section("legs", "dixon3pt")])
+    store = store_with_validated("exam_test", [("thighs", "dixon3pt"), ("legs", "dixon3pt")])
+    MedicalReportGenerator(identity_provider=_no_pacs, qc_store=store).generate(
+        ["exam_test"], tmp_path / "data", tmp_path / "out", left_out_blocks=[("legs", "dixon3pt")])
+
+    assert [s.section_name for s in pdf_input["sections"]] == ["thighs_dixon3pt"]
+
+
+def test_left_out_blocks_and_notes_reach_create_pdf(tmp_path, monkeypatch):
+    received = {}
+
+    def fake_create_pdf(exams, output_dir, output_name, **kwargs):
+        received.update(kwargs)
+        (output_dir / output_name).write_bytes(b"%PDF-")
+
+    monkeypatch.setattr(mrg, "create_pdf", fake_create_pdf)
+    monkeypatch.setattr(mrg, "get_exam", lambda *args, **kwargs: [_section("thighs", "dixon3pt")])
+    notes = _note_store_with(tmp_path, "thighs", "dixon3pt", "Note cuisses FF.")
+    MedicalReportGenerator(identity_provider=_no_pacs, qc_store=_checked(tmp_path), note_store=notes).generate(
+        ["E2E001"], tmp_path / "data", tmp_path / "out", left_out_blocks=[("legs", "t2map_3exp")],
+        left_out_notes=[("thighs", "dixon3pt")])
+
+    assert received["left_out"] == ["legs/T2"]
+    assert received["doctor_notes"] == {}

@@ -18,7 +18,8 @@ class MedicalReportGenerator(ReportGenerator):
         self.qc_store = qc_store   # None: the QCs are read in the results JSON of data_dir (see generate)
         self.note_store = note_store
 
-    def generate(self, exam_ids, data_dir, output_dir, *, lang="en", config=None) -> Path:
+    def generate(self, exam_ids, data_dir, output_dir, *, lang="en", config=None,
+                 left_out_blocks=(), left_out_notes=()) -> Path:
         data_dir = Path(data_dir)
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -32,6 +33,8 @@ class MedicalReportGenerator(ReportGenerator):
         exams, removed = self._apply_qc(exams, qc_store)
         if removed:
             print(f"Warning: sections removed by the QC (not checked or rejected): {', '.join(removed)}")
+        left_out = set(map(tuple, left_out_blocks))
+        exams = [s for s in exams if (s.exam.metadata.segment, s.exam.metadata.method) not in left_out]
         if not exams:
             raise NoSectionAfterQCError(exam_ids[0], removed)
         exam_date = exams[0].exam.metadata.exam_date
@@ -42,8 +45,10 @@ class MedicalReportGenerator(ReportGenerator):
             print(f"Warning: patient identity not found ({error}). Fill in the name and birth date by hand in the report.")
         pdf_path = output_dir / OUTPUT_FILE
         pdf_path.unlink(missing_ok=True)
+        notes_out = left_out | set(map(tuple, left_out_notes))
         create_pdf(exams, output_dir=output_dir, output_name=OUTPUT_FILE, lang=lang, patient_identity=identity,
-                   doctor_notes=self._doctor_notes(note_store, exam_ids[0]))
+                   doctor_notes=self._doctor_notes(note_store, exam_ids[0], skip=notes_out),
+                   left_out=[f"{segment}/{BIOMARKERS[method]}" for segment, method in sorted(left_out)])
         if not pdf_path.exists():
             raise NoPDFGeneratedError(exam_ids[0], pdf_path)
 
@@ -76,11 +81,13 @@ class MedicalReportGenerator(ReportGenerator):
             kept.append(section)
         return kept, removed
 
-    def _doctor_notes(self, note_store, exam_id):
+    def _doctor_notes(self, note_store, exam_id, skip=()):
         """The doctor's notes of the exam, ready for the report: {"<segment>/<biomarker>": {"text", "images"}}.
         Every block counts, even one removed by the QC: the report then prints the note under 'no result'."""
         notes = {}
         for segment, method in BLOCKS:
+            if (segment, method) in skip:
+                continue                # left out of this report by the user
             biomarker = BIOMARKERS[method]
             note = note_store.load_note(exam_id, segment, method)
             if note is None:

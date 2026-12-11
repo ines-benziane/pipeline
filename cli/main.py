@@ -24,6 +24,7 @@ from runner.parsing import parse_series, parse_acquisition, parse_method
 from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
 from adapters.storage.file_job_store import FileJobStore
 from adapters.storage.file_prior_exam_store import FilePriorExamStore
+from adapters.storage.file_report_choice_store import FileReportChoiceStore
 from runner.application.prior_exam_checking import report_exam_ids
 from adapters.images.image_sources import image_source_for
 from adapters.fakes.dummy_exam_retriever import DummyExamRetriever
@@ -85,7 +86,10 @@ def report(exam_id, data_dir, output_dir, lang):
     """Generates report from already processed data, with the prior exam chosen for this exam (if any)."""
     generator = MedicalReportGenerator()
     exam_ids = report_exam_ids(exam_id, FilePriorExamStore())
-    pdf_path = generator.generate(exam_ids, data_dir or RESULT_DIR, output_dir, lang=lang)
+    choice = FileReportChoiceStore().load(exam_id)          # blocks and notes left out in the GUI: same report
+    pdf_path = generator.generate(exam_ids, data_dir or RESULT_DIR, output_dir, lang=lang,
+                                  left_out_blocks=choice.left_out_blocks if choice else (),
+                                  left_out_notes=choice.left_out_notes if choice else ())
     click.echo(str(pdf_path))
 
 

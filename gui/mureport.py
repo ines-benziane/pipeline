@@ -16,6 +16,7 @@ from widgets import make_shadow_button
 from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
 from prior_exam_window import open_prior_exam_window
+from report_plan_window import open_report_plan_window
 from adapters.storage.file_job_store import FileJobStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.application.prior_exam_checking import current_series_from_runs
@@ -313,7 +314,7 @@ class MainApp():
                 self._exam_id_entry.insert(0, exam_id)
 
     def _on_generate_report(self):
-        """Validate exam_id + report dir (main thread), then generate the report via the session."""
+        """Validate exam_id + report dir, then show what the report will contain; the user generates it there."""
         exam_id = self._review_exam_id()
         report_dir = self._report_dir_entry.get().strip()
         missing = [name for name, value in [("Exam ID", exam_id), ("Report output directory", report_dir)] if not value]
@@ -322,7 +323,10 @@ class MainApp():
             messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report.\n"
                                    "A QC just validated is already saved.", parent=self.root)
             return
+        open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir))
 
+    def _start_report(self, exam_id, report_dir):
+        """Generate the report in the background (session); _finish_report shows the outcome."""
         self._report_btn.config(state="disabled")
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")

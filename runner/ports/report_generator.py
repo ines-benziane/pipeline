@@ -33,9 +33,11 @@ class NoPDFGeneratedError(ReportGenerationError):
 
 class ReportGenerator(ABC):
     @abstractmethod
-    def generate(self, exam_ids, data_dir, output_dir, *, lang="en", config=None) -> Path:
+    def generate(self, exam_ids, data_dir, output_dir, *, lang="en", config=None,
+                 left_out_blocks=(), left_out_notes=()) -> Path:
         """Generate the exam's PDF from data_dir, write it under output_dir,
-        and return the PDF path.
+        and return the PDF path. left_out_blocks / left_out_notes: (segment, method) the user left out of this
+        report (see runner/domain/report_plan.py); a block left out takes its note with it.
 
         Raises:
             NoResultsFoundError: no results available for this exam.

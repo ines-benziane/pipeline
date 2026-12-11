@@ -14,6 +14,7 @@ from runner.application.pipeline import run_pipeline
 from adapters.storage.file_job_store import FileJobStore
 from adapters.images.image_sources import image_source_for
 from adapters.storage.file_prior_exam_store import FilePriorExamStore
+from adapters.storage.file_report_choice_store import FileReportChoiceStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.application.prior_exam_checking import blocks_to_compute, report_exam_ids
 
@@ -124,8 +125,11 @@ class ReportSession:
     def _generate_report_sync(self, exam_id, report_dir):
         # the report's blocks come from the files only (results + their QC), like `pipeline report`
         try:
+            choice = FileReportChoiceStore().load(exam_id)      # what the user left out (report window)
             pdf_path = MedicalReportGenerator().generate(
                 report_exam_ids(exam_id, self.prior_store), RESULT_DIR, report_dir, lang="en", config=None,
+                left_out_blocks=choice.left_out_blocks if choice else (),
+                left_out_notes=choice.left_out_notes if choice else (),
             )
         except Exception as exc:
             self.on_report_done(f"{type(exc).__name__}: {exc}", None)
