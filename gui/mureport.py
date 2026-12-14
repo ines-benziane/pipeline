@@ -52,6 +52,8 @@ class MainApp():
         self.root.resizable(True, True)
         self.sections = []
         self._prior_running = False   # True while door 2 computes a prior exam (its outcome goes to the bottom status)
+        # one QC store for every window: the results files it has read stay in memory (they are large, on the share)
+        self.qc_store = FileQCReviewStore()
 
         self.session = ReportSession(
             on_progress=self._set_status,
@@ -211,7 +213,8 @@ class MainApp():
             self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
         self._set_review_status("")
-        open_qc_review(self.root, exam_id, on_validated=lambda exam_id: self._on_generate_report(after_qc=True))
+        open_qc_review(self.root, exam_id, store=self.qc_store, busy=self._review_busy,
+                       on_validated=lambda exam_id: self._on_generate_report(after_qc=True))
 
     def _on_doctor_note(self):
         """Open the doctor's note window on the exam of the bottom part."""
@@ -220,7 +223,7 @@ class MainApp():
             self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
         self._set_review_status("")
-        open_doctor_note_window(self.root, exam_id)
+        open_doctor_note_window(self.root, exam_id, qc_store=self.qc_store)
 
     def _on_prior_exam_before_run(self):
         """Door 1: prior exam of the exam of the sections; the current exam's series are those of the sections."""
@@ -229,14 +232,14 @@ class MainApp():
             self._set_status("Prior exam: every section needs the same Exam ID.")
             return
         self._set_status("")
-        open_prior_exam_window(self.root, exam_id, self._series_of_sections(),
+        open_prior_exam_window(self.root, exam_id, self._series_of_sections(), qc_store=self.qc_store,
                                on_saved=lambda choice: self._show_prior_lines())
 
     def _show_prior_lines(self):
         """Under each section, what the prior exam chosen for the sections' exam needs for that block."""
         exam_id = self.session.shared_exam_id(self.sections)
         choice = self.session.prior_store.load(exam_id) if exam_id else None
-        qc_store = FileQCReviewStore()
+        qc_store = self.qc_store
         for section in self.sections:
             block = section.block()
             if choice is None or block is None:
@@ -273,8 +276,8 @@ class MainApp():
             self._set_review_status("Missing field: Exam ID (QC, note, report)")
             return
         self._set_review_status("")
-        current = current_series_from_runs(exam_id, FileQCReviewStore(), FileJobStore())
-        open_prior_exam_window(self.root, exam_id, current, on_compute=self._compute_prior_exam)
+        current = current_series_from_runs(exam_id, self.qc_store, FileJobStore())
+        open_prior_exam_window(self.root, exam_id, current, qc_store=self.qc_store, on_compute=self._compute_prior_exam)
 
     def _compute_prior_exam(self, exam_id):
         """Compute, after door 2, the blocks of the chosen prior exam without results. Their QC images go to the
@@ -338,7 +341,8 @@ class MainApp():
             messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report."
                                    + saved, parent=self.root)
             return
-        open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir))
+        open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir),
+                                qc_store=self.qc_store)
 
     def _start_report(self, exam_id, report_dir):
         """Generate the report in the background (session); _finish_report shows the outcome."""

@@ -23,6 +23,21 @@ EXAM = "EXQC"
 def _no_window_left_open(monkeypatch):
     """Each test starts with no window registered as open (one window per exam is kept between calls)."""
     monkeypatch.setattr(qrw, "_open_windows", {})
+    monkeypatch.setattr(qrw, "_loading", set())
+
+
+def _at_once(top, work, done):
+    """in_background without the thread: reads and saves are done before the call returns."""
+    try:
+        result, error = work(), None
+    except Exception as e:
+        result, error = None, e
+    done(result, error)
+
+
+@pytest.fixture(autouse=True)
+def _reads_and_saves_at_once(monkeypatch):
+    monkeypatch.setattr(qrw, "in_background", _at_once)
 
 
 @pytest.fixture
@@ -251,3 +266,50 @@ def test_a_water_fat_swap_says_how_to_correct_it(window):
     block.map_reason.set("Inversion eau/graisse")
 
     assert "la droite du patient est à gauche de l'image" in block._swap_hint.cget("text")
+
+
+class _Busy:
+    def __init__(self):
+        self.shown = []
+
+    def show(self, text):
+        self.shown.append(text)
+
+    def hide(self):
+        self.shown.append(None)
+
+
+def test_results_are_read_in_the_background_with_a_busy_line(root, runs, tmp_path, dialogs, monkeypatch):
+    pending = []
+    monkeypatch.setattr(qrw, "in_background", lambda top, work, done: pending.append((work, done)))
+    busy = _Busy()
+    assert _open(root, tmp_path, busy=busy) is None        # nothing yet: the read is running
+    assert _open(root, tmp_path, busy=busy) is None        # a second click opens no second read
+    assert len(pending) == 1 and "contrôle qualité" in busy.shown[0]
+    work, done = pending[0]
+    done(work(), None)
+    assert busy.shown[-1] is None
+    assert len(qrw._open_windows[EXAM].blocks) == 2
+
+
+def test_save_waits_with_buttons_off_then_closes(window, dialogs, monkeypatch):
+    pending = []
+    monkeypatch.setattr(qrw, "in_background", lambda top, work, done: pending.append((work, done)))
+    _fill(_block(window, "thighs", "dixon3pt"))
+    window._validate()
+    assert str(window._validate_btn["state"]) == "disabled"
+    assert "Enregistrement" in window._busy.label["text"]
+    work, done = pending[0]
+    done(work(), None)
+    assert not window.top.winfo_exists()
+
+
+def test_save_error_is_shown_and_buttons_come_back(window, dialogs, monkeypatch):
+    def broken(qc):
+        raise OSError("share unavailable")
+    monkeypatch.setattr(window.store, "save", broken)
+    _fill(_block(window, "thighs", "dixon3pt"))
+    window._validate()
+    assert dialogs[-1][0] == "showerror" and "share unavailable" in dialogs[-1][1]
+    assert str(window._validate_btn["state"]) == "normal"
+    assert window.top.winfo_exists()

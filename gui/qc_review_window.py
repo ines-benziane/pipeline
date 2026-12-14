@@ -39,9 +39,8 @@ from runner.domain.qc_review import (
     grade,
     section_plan,
 )
-from runner.ports.qc_review_store import QCReviewStoreError
 from runner.domain.blocks import BIOMARKERS, BLOCKS
-from widgets import ScrollFrame, bring_back, fit_to_screen
+from widgets import BusyLine, ScrollFrame, bring_back, fit_to_screen, in_background
 
 PRIMARY = "#2c3e50"   # same colours as gui/mureport.py
 BG = "#f5f6f8"
@@ -98,32 +97,71 @@ def _side_label(side):
 
 
 _open_windows = {}   # exam_id -> its QC window while it is open: one window per exam
+_loading = set()     # exams whose QC window is being prepared (results read in the background)
 
 
-def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None, prior_store=None):
-    """Open the QC window on the exam, or say there is nothing to check (then no window, returns None).
+def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None, prior_store=None, busy=None):
+    """Open the QC window on the exam, or say there is nothing to check (then no window).
     The blocks of the prior exam chosen for it (if any) are shown too, after the exam's own: everything the report
     will compare is checked in one go.
+    The results files are read in the background (they are large, on the network share): `busy` (a BusyLine of
+    the main window) says so meanwhile, then the window opens. Returns the window only if it is already open
+    (or if the read ran at once, in the tests).
     Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
     window = _open_windows.get(exam_id)
     if window is not None and window.top.winfo_exists():
         bring_back(window.top)
         return window
+    if exam_id in _loading:
+        return None    # a second click while it is being read: one window is enough
     store = store if store is not None else FileQCReviewStore()
     job_store = job_store if job_store is not None else FileJobStore()
     prior_store = prior_store if prior_store is not None else FilePriorExamStore()
+
+    def work():
+        runs = _runs_of_exam_and_prior(store, job_store, prior_store, exam_id)
+        drafts = [_latest_draft(store, block_exam_id, segment, method, job.job_id)
+                  for block_exam_id, segment, method, job, _ in runs]
+        return runs, drafts
+
+    opened = {}
+
+    def done(result, error):
+        _loading.discard(exam_id)
+        if busy is not None:
+            busy.hide()
+        if error is not None:
+            messagebox.showerror("Contrôle qualité", f"Lecture des résultats impossible :\n{error}", parent=parent)
+            return
+        runs, drafts = result
+        if not runs:
+            messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
+            return
+        opened["window"] = _open_windows[exam_id] = QCReviewWindow(parent, exam_id, runs, store, on_validated, drafts)
+
+    _loading.add(exam_id)
+    if busy is not None:
+        busy.show(f"Lecture des résultats de {exam_id} pour le contrôle qualité...")
+    in_background(parent, work, done)
+    return opened.get("window")
+
+
+def _runs_of_exam_and_prior(store, job_store, prior_store, exam_id):
+    """(exam_id, segment, method, job, label) of each block to check: the exam's, then its prior exam's."""
     runs = [(exam_id, segment, method, job, "") for segment, method, job in runs_to_check(store, job_store, exam_id)]
     choice = prior_store.load(exam_id)
     if choice is not None:
         label = f"Antérieur du {_french_date(choice.prior_date)} : "
         runs += [(choice.prior_id, segment, method, job, label)
                  for segment, method, job in runs_to_check(store, job_store, choice.prior_id)]
-    if not runs:
-        messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
-        return None
-    window = QCReviewWindow(parent, exam_id, runs, store, on_validated)
-    _open_windows[exam_id] = window
-    return window
+    return runs
+
+
+def _latest_draft(store, exam_id, segment, method, job_id):
+    """The most recent draft left on this run of the block, or None."""
+    drafts = [qc for qc in store.list_for_block(exam_id, segment, method)
+              if qc.status is ReviewStatus.DRAFT and qc.job_id == job_id]
+    return max(drafts, key=lambda qc: qc.started_at) if drafts else None
 
 
 def runs_to_check(store, job_store, exam_id):
@@ -446,9 +484,10 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, runs, store, on_validated=None):
+    def __init__(self, parent, exam_id, runs, store, on_validated=None, drafts=None):
         """Opened through open_qc_review, which checks first that there is something to check.
         `runs`: (exam_id, segment, method, job, label) of each block shown: the exam's, then its prior exam's.
+        `drafts`: the draft to fill back in for each run (None: none), already read; not given: read here.
         `on_validated(exam_id)`: called after a validation if the user wants the report right away
         (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
@@ -475,7 +514,7 @@ class QCReviewWindow:
         self._fill_summary(summary)
         self.top.update_idletasks()
         fit_to_screen(self.top, max(self.top.winfo_reqwidth(), 900), body.winfo_reqheight() + 360)
-        self._resume_drafts()
+        self._resume_drafts(drafts)
         self._refresh_summary()
         self._tick()
 
@@ -511,12 +550,16 @@ class QCReviewWindow:
     def _build_actions(self):
         actions = tk.Frame(self.top, bg=BG, pady=6)
         actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
-        tk.Button(actions, text="Valider le QC", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
-                  font=("Helvetica", 11, "bold"), command=self._validate).pack(side=tk.RIGHT)
-        tk.Button(actions, text="Enregistrer (reprendre plus tard)", bg=BUTTON, fg=PRIMARY, relief="flat",
-                  padx=12, pady=4, command=self._save_drafts).pack(side=tk.RIGHT, padx=8)
-        tk.Label(actions, text="Chaque bloc rempli est enregistré comme un QC à part. "
-                 "Un bloc sans QC validé ne paraît pas dans le rapport.", bg=BG, fg=GREY).pack(side=tk.LEFT)
+        self._validate_btn = tk.Button(actions, text="Valider le QC", bg=PRIMARY, fg="white", relief="flat",
+                                       padx=18, pady=4, font=("Helvetica", 11, "bold"), command=self._validate)
+        self._validate_btn.pack(side=tk.RIGHT)
+        self._drafts_btn = tk.Button(actions, text="Enregistrer (reprendre plus tard)", bg=BUTTON, fg=PRIMARY,
+                                     relief="flat", padx=12, pady=4, command=self._save_drafts)
+        self._drafts_btn.pack(side=tk.RIGHT, padx=8)
+        self._hint = tk.Label(actions, text="Chaque bloc rempli est enregistré comme un QC à part. "
+                              "Un bloc sans QC validé ne paraît pas dans le rapport.", bg=BG, fg=GREY)
+        self._hint.pack(side=tk.LEFT)
+        self._busy = BusyLine(actions, BG, PRIMARY)   # shown in place of the hint while saving
 
     def _tick(self):
         if not self.top.winfo_exists():
@@ -525,13 +568,14 @@ class QCReviewWindow:
         self._timer.config(text=f"Temps : {elapsed // 60:02d}:{elapsed % 60:02d}")
         self.top.after(1000, self._tick)
 
-    def _resume_drafts(self):
+    def _resume_drafts(self, drafts=None):
         """A draft left on the current run of a block is filled back in (the most recent one)."""
-        for block in self.blocks:
-            drafts = [qc for qc in self.store.list_for_block(block.exam_id, block.segment, block.method)
-                      if qc.status is ReviewStatus.DRAFT and qc.job_id == block.job.job_id]
-            if drafts:
-                block.resume(max(drafts, key=lambda qc: qc.started_at))
+        if drafts is None:
+            drafts = [_latest_draft(self.store, block.exam_id, block.segment, block.method, block.job.job_id)
+                      for block in self.blocks]
+        for block, draft in zip(self.blocks, drafts):
+            if draft is not None:
+                block.resume(draft)
 
     def _refresh_summary(self):
         """What the report will contain, from section_plan of what is entered."""
@@ -566,12 +610,33 @@ class QCReviewWindow:
         return [block for block in self.blocks if block.touched()]
 
     def _save(self, qcs, done_message, offer_report=False):
-        try:
+        """Write the QCs in the background (large files on the network share); buttons and closing wait."""
+        def work():
             for qc in qcs:
                 self.store.save(qc)
-        except QCReviewStoreError as error:
+        self._saving(True)
+        in_background(self.top, work, lambda result, error: self._saved(error, done_message, offer_report))
+
+    def _saving(self, on):
+        """While the QCs are written: buttons off, the window can't be closed, a bar says it is writing."""
+        state = "disabled" if on else "normal"
+        self._validate_btn.config(state=state)
+        self._drafts_btn.config(state=state)
+        self.top.protocol("WM_DELETE_WINDOW", (lambda: None) if on else self.top.destroy)
+        if on:
+            self._hint.pack_forget()
+            self._busy.frame.pack(side=tk.LEFT)
+            self._busy.show("Enregistrement des QC, ne ferme pas la fenêtre...")
+        else:
+            self._busy.hide()
+            self._busy.frame.pack_forget()
+            self._hint.pack(side=tk.LEFT)
+
+    def _saved(self, error, done_message, offer_report):
+        self._saving(False)
+        if error is not None:
             messagebox.showerror("QC", f"Enregistrement impossible :\n{error}", parent=self.top)
-            return False
+            return
         report_now = False
         if offer_report and self.on_validated is not None:
             report_now = messagebox.askyesno("QC", done_message + "\n\nGénérer le rapport maintenant ?", parent=self.top)
@@ -580,7 +645,6 @@ class QCReviewWindow:
         self.top.destroy()
         if report_now:
             self.on_validated(self.exam_id)
-        return True
 
     def _save_drafts(self):
         """Keep what is entered, unchecked, to finish later (design doc: Should)."""
