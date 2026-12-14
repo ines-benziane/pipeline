@@ -96,6 +96,8 @@ def _side_label(side):
     return dict(SIDE_CHOICES)[side]
 
 
+ERROR_SIZES = {"large": "> 20 mm", "medium": "10 à 20 mm", "small": "< 10 mm"}   # reminder next to each count
+
 _open_windows = {}   # exam_id -> its QC window while it is open: one window per exam
 _loading = set()     # exams whose QC window is being prepared (results read in the background)
 
@@ -260,7 +262,7 @@ class BlockForm:
         box.grid(row=row, column=2, sticky="w", padx=6)
         self.counts = {}
         for size in ("large", "medium", "small"):
-            tk.Label(box, text=size, bg=BG, fg=GREY).pack(side=tk.LEFT)
+            tk.Label(box, text=f"{size} ({ERROR_SIZES[size]})", bg=BG, fg=GREY).pack(side=tk.LEFT)
             var = tk.StringVar(value="0")
             tk.Spinbox(box, from_=0, to=99, width=3, textvariable=var, state="readonly").pack(side=tk.LEFT, padx=(2, 8))
             var.trace_add("write", lambda *_: self._changed())

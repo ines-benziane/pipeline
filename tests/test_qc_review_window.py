@@ -342,3 +342,14 @@ def test_redo_cancelled_keeps_the_window(root, runs, tmp_path, dialogs, monkeypa
     monkeypatch.setattr(qrw, "ask_swap_side", lambda parent, title: None)
     _block(window, "thighs", "dixon3pt").redo_btn.invoke()
     assert asked == [] and window.top.winfo_exists()
+
+
+def test_error_sizes_are_recalled_next_to_the_counts(window):
+    texts = []
+    stack = [_block(window, "thighs", "dixon3pt").frame]
+    while stack:
+        widget = stack.pop()
+        stack.extend(widget.winfo_children())
+        if isinstance(widget, tk.Label):
+            texts.append(widget["text"])
+    assert {"large (> 20 mm)", "medium (10 à 20 mm)", "small (< 10 mm)"} <= set(texts)
