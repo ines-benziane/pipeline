@@ -12,7 +12,7 @@ from methods.t2map_3exp import T2Map3ExpMethod
 
 from sections import SectionForm
 from session import ReportSession
-from widgets import BusyLine, make_shadow_button
+from widgets import BusyLine, ScrollFrame, fit_to_screen, make_shadow_button
 from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
 from prior_exam_window import open_prior_exam_window
@@ -48,7 +48,7 @@ class MainApp():
         style.configure("Error.TLabelframe", background=BG, bordercolor="#c0392b")
         style.configure("Error.TLabelframe.Label", foreground="#c0392b", font=("Helvetica", 12, "bold"))
         self.root.title("MuReport")
-        self.root.geometry("1500x1000")
+        fit_to_screen(self.root, 1500, 1000)
         self.root.resizable(True, True)
         self.sections = []
         self._prior_running = False   # True while door 2 computes a prior exam (its outcome goes to the bottom status)
@@ -64,10 +64,15 @@ class MainApp():
         ttk.Style().configure(".", font=("Helvetica", 14))
 
         self._build_header()
-        self.sections_frame = tk.Frame(self.root, bg=BG)
+        # Run, report and their messages stay at the bottom, always visible; the sections scroll above them
+        self.footer = tk.Frame(self.root, bg=BG)
+        self.footer.pack(side=tk.BOTTOM, fill=tk.X)
+        self._scroll = scroll = ScrollFrame(self.root, BG)
+        scroll.outer.pack(fill=tk.BOTH, expand=True)
+        self.sections_frame = tk.Frame(scroll.inner, bg=BG)
         self.sections_frame.pack(fill=tk.X)
         self._add_section()
-        sections_actions = tk.Frame(self.root, bg=BG)
+        sections_actions = tk.Frame(scroll.inner, bg=BG)
         sections_actions.pack(pady=(0, 6))
         self._add_section_btn = tk.Button(
             sections_actions, text="+ Add section",
@@ -96,12 +101,17 @@ class MainApp():
         ).pack()
 
     def _add_section(self):
-        """Create a new SectionForm inside sections_frame and track it"""
+        """Create a new SectionForm inside sections_frame and track it. It starts with the Exam ID and the Output
+        directory of the previous section: the sections of one Run are usually on the same exam."""
         section = SectionForm(
             parent=self.sections_frame, on_delete=self._remove_section,
             default_name=f"Section {len(self.sections) + 1}",
         )
+        if self.sections:
+            copy_exam_and_output(self.sections[-1], section)
         self.sections.append(section)
+        if len(self.sections) > 1:      # show the new section, even below the bottom of the window
+            self.root.after_idle(lambda: self._scroll.canvas.yview_moveto(1.0))
 
     def _remove_section(self, section):
         """Destroy a section's widgets and stop tracking it. Always keep at least one."""
@@ -112,7 +122,7 @@ class MainApp():
         self.sections.remove(section)
 
     def _build_footer(self):
-        prog_frame = tk.Frame(self.root)
+        prog_frame = tk.Frame(self.footer)
         prog_frame.pack(fill=tk.X, padx=10, pady=(4, 2))
         self._progress = ttk.Progressbar(
             prog_frame, mode="indeterminate", maximum=100,
@@ -121,15 +131,15 @@ class MainApp():
         self._progress.pack(fill=tk.X)
 
         self._status_var = tk.StringVar(value="Ready.")
-        tk.Label(self.root, textvariable=self._status_var, anchor="w").pack(fill=tk.X, padx=10, pady=(0, 6))
+        tk.Label(self.footer, textvariable=self._status_var, anchor="w").pack(fill=tk.X, padx=10, pady=(0, 6))
 
         run_container, self._run_btn = make_shadow_button(
-            self.root, "Run", self._on_manage,
+            self.footer, "Run", self._on_manage,
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
         run_container.pack(pady=(0, 8))
 
-        report_frame = tk.Frame(self.root, bg=BG)
+        report_frame = tk.Frame(self.footer, bg=BG)
         report_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
         tk.Label(report_frame, text="Exam ID (QC, note, report)", bg=BG).pack(side=tk.LEFT)
         self._exam_id_entry = tk.Entry(report_frame, width=15)
@@ -142,7 +152,7 @@ class MainApp():
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT)
         # review of the exam typed above: on a row of its own, always visible whatever the window width
-        review_frame = tk.Frame(self.root, bg=BG)
+        review_frame = tk.Frame(self.footer, bg=BG)
         review_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
         tk.Button(
             review_frame, text="Contrôle qualité", command=self._on_qc_review,
@@ -159,16 +169,16 @@ class MainApp():
         ).pack(side=tk.LEFT, padx=(8, 0))
 
         report_container, self._report_btn = make_shadow_button(
-            self.root, "Generate report", self._on_generate_report,
+            self.footer, "Generate report", self._on_generate_report,
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
         report_container.pack(pady=(0, 4))
         # long work of the bottom part (report, prior exam): its own moving bar, next to its message
-        self._review_busy = BusyLine(self.root, BG, PRIMARY, style="Accent.Horizontal.TProgressbar")
+        self._review_busy = BusyLine(self.footer, BG, PRIMARY, style="Accent.Horizontal.TProgressbar")
         self._review_busy.frame.pack(fill=tk.X, padx=10)
         # messages of the bottom part (QC, doctor's note, report) appear here, next to the fields they are about
         self._review_status_var = tk.StringVar(value="")
-        tk.Label(self.root, textvariable=self._review_status_var, anchor="w", bg=BG).pack(fill=tk.X, padx=10, pady=(0, 6))
+        tk.Label(self.footer, textvariable=self._review_status_var, anchor="w", bg=BG).pack(fill=tk.X, padx=10, pady=(0, 6))
 
     def _set_status(self, text: str):
         """Update the status label of the sections and Run (thread-safe)."""
@@ -351,6 +361,14 @@ class MainApp():
         else:
             self._set_review_status(f"Report generated: {pdf_path}")
             messagebox.showinfo("Report", f"The report is ready:\n{pdf_path}", parent=self.root)
+
+
+def copy_exam_and_output(previous, section):
+    """Fill the new section with the Exam ID and Output directory of the previous one."""
+    for source, target in ((previous.exam_id_entry, section.exam_id_entry),
+                           (previous.output_dir_entry, section.output_dir_entry)):
+        target.delete(0, tk.END)
+        target.insert(0, source.get().strip())
 
 
 def _french_date(iso):

@@ -242,3 +242,12 @@ def test_the_blocks_of_the_chosen_prior_exam_are_checked_in_the_same_window(root
     window._validate()
     [qc] = _store(tmp_path).list_for_block(prior, "thighs", "dixon3pt")
     assert (qc.exam_id, qc.job_id) == (prior, job_id)
+
+
+def test_a_water_fat_swap_says_how_to_correct_it(window):
+    block = _block(window, "thighs", "dixon3pt")
+    assert block._swap_hint.cget("text") == ""
+
+    block.map_reason.set("Inversion eau/graisse")
+
+    assert "Corriger swap" in block._swap_hint.cget("text")

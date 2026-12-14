@@ -3,10 +3,17 @@ from tkinter import ttk, filedialog
 
 from runner import methods_registry
 from runner.parsing import parse_acquisition, parse_method, parse_series
-from widgets import make_shadow_button
+from series_picker import open_series_picker, series_problems
+from widgets import in_background, make_shadow_button
+
+
+NO_CORRECTION = "Aucune"
+# what the user reads -> the action of the method (dixon3pt: swap of water and fat, side of the patient)
+CORRECTIONS = {NO_CORRECTION: None, "Corriger swap : droite": "swap-right", "Corriger swap : gauche": "swap-left",
+               "Corriger swap : les deux": "global-swap"}
 
 class SectionForm:
-    def __init__(self, parent, on_delete=None, default_name="Section"):
+    def __init__(self, parent, on_delete=None, default_name="Section", catalog=None):
         # wrapper: a plain frame holding the section box + the delete button as SIBLINGS,
         # so the button can float outside the box's border (a child can never be
         # positioned outside its own parent's bounds — it gets clipped).
@@ -19,14 +26,22 @@ class SectionForm:
         # under the box: what the chosen prior exam needs for this section's block (empty: no prior exam chosen)
         self.prior_line = tk.Label(self.wrapper, text="", anchor="w", justify="left",
                                    bg=self.wrapper.cget("bg"), fg="#7a7f87")
+        # under the box too: a series typed that the PACS does not have, or has in two studies (orange)
+        self.series_line = tk.Label(self.wrapper, text="", anchor="w", justify="left",
+                                    bg=self.wrapper.cget("bg"), fg="#d35400")
         self.on_delete = on_delete
+        self.catalog = catalog              # None: the PACS, created at first use (tests give a fake)
+        self.series_uids = {}               # {number: SeriesInstanceUID} ticked in the series picker
+        self._series_on_pacs = (None, None)  # (exam_id, its series): asked once per exam
 
         self._build_ui()
         self._load_defaults()
         self._build_delete_button()
         self.refresh_title()
         self.method_entry.bind("<FocusOut>", lambda event: self.refresh_title())
-        self.acquisition_id_entry.bind("<FocusOut>", lambda event: self.refresh_title())
+        self.acquisition_id_entry.bind("<FocusOut>", lambda event: self.refresh_title(), add="+")
+        for entry in (self.exam_id_entry, self.series_entry, self.seg_series_entry):
+            entry.bind("<FocusOut>", lambda event: self.check_series(), add="+")
 
     def display_name(self):
         """Human-readable label for this section, e.g. 'dixon3pt (thighs)'."""
@@ -102,10 +117,74 @@ class SectionForm:
             exam_id=self.exam_id_entry.get().strip() or None,
             exam_date=self.date_entry.get().strip() or None,
             debug=self.debug_var.get(),
-            action=self.action_entry.get().strip() or None,
+            action=CORRECTIONS.get(self.action_entry.get().strip(), self.action_entry.get().strip() or None),
             multicenter=self.multicenter_var.get(),
             seg_series=parse_series(self.seg_series_entry.get().strip()),
+            series_uids=self._chosen_uids(),
         )
+
+    # --- series: picked in the PACS list, checked as soon as typed
+
+    def _numbers(self, entry):
+        try:
+            return parse_series(entry.get().strip()) or []
+        except Exception:
+            return []
+
+    def _chosen_uids(self):
+        """The UIDs ticked in the picker for the numbers still in the fields (None: none)."""
+        numbers = set(self._numbers(self.series_entry)) | set(self._numbers(self.seg_series_entry))
+        uids = {n: uid for n, uid in self.series_uids.items() if n in numbers}
+        return uids or None
+
+    def _pacs(self):
+        if self.catalog is None:
+            from adapters.pacs.pacs_exam_catalog import PacsExamCatalog
+            self.catalog = PacsExamCatalog()
+        return self.catalog
+
+    def pick_series(self, entry, field_name):
+        """The series picker for one field; the ticked numbers replace the field's content."""
+        exam_id = self.exam_id()
+        if not exam_id:
+            self.show_series_line("Remplis d'abord l'Exam ID, puis clique sur Choisir.")
+            return
+
+        def chosen(numbers, uids):
+            entry.delete(0, tk.END)
+            entry.insert(0, ",".join(map(str, numbers)))
+            self.series_uids.update(uids)
+            self.check_series()
+        open_series_picker(self.wrapper, (id(self), field_name), exam_id, field_name, self._numbers(entry),
+                           self.series_uids, self._pacs(), chosen)
+
+    def check_series(self):
+        """Right after typing: warn under the section about a series the PACS does not have, or has in two studies
+        (the Run would stop on it). Images from a Source directory: nothing to check against the PACS."""
+        exam_id = self.exam_id()
+        typed = self._numbers(self.series_entry) + self._numbers(self.seg_series_entry)
+        if not exam_id or not typed or self.get_value(self.source_dir_entry):
+            self.show_series_line("")
+            return
+        known_exam, series = self._series_on_pacs
+        if known_exam == exam_id:
+            self.show_series_line("\n".join(series_problems(series, typed, self.series_uids)))
+            return
+
+        def done(series, error):
+            if error is not None:
+                return          # PACS unreachable or unknown exam: the Run will say so, with its message
+            self._series_on_pacs = (exam_id, series)
+            self.check_series()
+        in_background(self.wrapper, lambda: self._pacs().show_series(exam_id), done)
+
+    def show_series_line(self, text):
+        """Show (or hide, with "") the series message under the section box."""
+        self.series_line.config(text=text)
+        if text:
+            self.series_line.pack(fill=tk.X, padx=(24, 0), pady=(2, 0))
+        else:
+            self.series_line.pack_forget()
 
     def _build_delete_button(self):
         """Small X button, floating above the section box's top-right corner, outside it."""
@@ -162,8 +241,8 @@ class SectionForm:
             col.columnconfigure(1, minsize=130)
         rows = [0, 0, 0]
 
-        def add_entry(col_index, label_text, values=None, browse=False):
-            """Add one Label+Entry row, return the Entry widget."""
+        def add_entry(col_index, label_text, values=None, browse=False, button=None):
+            """Add one Label+Entry row, return the Entry widget. button: (text, command(entry)) on its right."""
             frame = columns[col_index]
             row = rows[col_index]
 
@@ -179,6 +258,13 @@ class SectionForm:
                     bg="#e4e6e9", fg="#2c3e50", active_bg="#d3d6da",
                 )
                 browse_container.grid(row=row, column=2, padx=(7, 0), pady=3)
+            if button:
+                text, command = button
+                container, _ = make_shadow_button(
+                    frame, text, (lambda e=entry: command(e)),
+                    bg="#e4e6e9", fg="#2c3e50", active_bg="#d3d6da",
+                )
+                container.grid(row=row, column=2, padx=(7, 0), pady=3)
             rows[col_index] += 1
             return entry
 
@@ -201,12 +287,15 @@ class SectionForm:
         self._add_placeholder(self.acquisition_id_entry, "segment:side:acquisition")
 
         self.output_dir_entry = add_entry(1, "Output directory", browse=True)
-        self.series_entry = add_entry(1, "Series")
+        self.series_entry = add_entry(1, "Series", button=("Choisir", lambda e: self.pick_series(e, "Series")))
         self.date_entry = add_entry(1, "Date")
         self.qc_mode_entry = add_entry(1, "Quality check mode", ["off","checkpoint","global"])
 
-        self.seg_series_entry = add_entry(2, "Segmentation series")
-        self.action_entry = add_entry(2, "Action", ["global-swap"])
+        self.seg_series_entry = add_entry(2, "Segmentation series",
+                                          button=("Choisir", lambda e: self.pick_series(e, "Segmentation series")))
+        self.action_entry = add_entry(2, "Correction (Dixon)", list(CORRECTIONS))
+        self.action_entry.config(state="readonly")
+        self.action_entry.set(NO_CORRECTION)
         self.debug_var = add_checkbox(2, "Debug")
         self.open_qc_var = add_checkbox(2, "Open QC folder")
         self.multicenter_var = add_checkbox(2, "Multicenter")

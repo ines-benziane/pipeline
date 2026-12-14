@@ -91,3 +91,54 @@ class BusyLine:
         self.label.config(text="")
         self.bar.stop()
         self.bar.pack_forget()
+
+
+_scrolled = []   # canvases of the ScrollFrames alive: the mouse wheel scrolls the one under the pointer
+_wheel_bound = False
+
+
+def _on_wheel(event):
+    """One handler for every window: X11 sends Button-4/5 (xpra at the station), Windows sends MouseWheel."""
+    path = str(event.widget)
+    for canvas in list(_scrolled):
+        try:
+            if not canvas.winfo_exists():
+                _scrolled.remove(canvas)
+                continue
+            if path.startswith(str(canvas)) and canvas.yview() != (0.0, 1.0):   # content taller than the window
+                step = -1 if getattr(event, "num", None) == 4 or getattr(event, "delta", 0) > 0 else 1
+                canvas.yview_scroll(step * 3, "units")
+                return
+        except tk.TclError:
+            _scrolled.remove(canvas)
+
+
+class ScrollFrame:
+    """A part of a window that scrolls (bar on the right, mouse wheel) when its content is taller than the window.
+    Put the content in .inner; pack .outer where the part goes."""
+
+    def __init__(self, parent, bg):
+        self.outer = tk.Frame(parent, bg=bg)
+        self.canvas = tk.Canvas(self.outer, bg=bg, highlightthickness=0)
+        bar = ttk.Scrollbar(self.outer, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.inner = tk.Frame(self.canvas, bg=bg)
+        window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(window, width=e.width))
+        global _wheel_bound
+        if not _wheel_bound:
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                parent.bind_all(sequence, _on_wheel, add="+")
+            _wheel_bound = True
+        _scrolled.append(self.canvas)
+
+
+def fit_to_screen(window, width, height):
+    """Size a window as asked, but never larger than the screen (xpra: what is off screen can't be reached)."""
+    window.update_idletasks()
+    width = min(width, window.winfo_screenwidth() - 40)
+    height = min(height, window.winfo_screenheight() - 80)
+    window.geometry(f"{width}x{height}+20+20")

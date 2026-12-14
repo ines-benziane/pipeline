@@ -39,3 +39,13 @@ def test_empty_source_directory_is_accepted_and_means_the_pacs(root):
 
 def test_a_given_source_directory_is_passed_on(root):
     assert _filled(root, "/data/CL0TEST").to_kwargs()["source_dir"] == "/data/CL0TEST"
+
+
+@pytest.mark.parametrize("shown, action", [("Aucune", None), ("Corriger swap : droite", "swap-right"),
+                                            ("Corriger swap : gauche", "swap-left"),
+                                            ("Corriger swap : les deux", "global-swap")])
+def test_the_correction_read_by_the_user_becomes_the_method_action(root, shown, action):
+    section = _filled(root)
+    section.action_entry.set(shown)
+
+    assert section.to_kwargs()["action"] == action

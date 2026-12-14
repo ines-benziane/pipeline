@@ -41,7 +41,7 @@ from runner.domain.qc_review import (
 )
 from runner.ports.qc_review_store import QCReviewStoreError
 from runner.domain.blocks import BIOMARKERS, BLOCKS
-from widgets import bring_back
+from widgets import ScrollFrame, bring_back, fit_to_screen
 
 PRIMARY = "#2c3e50"   # same colours as gui/mureport.py
 BG = "#f5f6f8"
@@ -67,6 +67,9 @@ SEG_CHOICES = [(SegmentationDecision.ACCEPTED, "Acceptée"), (SegmentationDecisi
 SIDE_CHOICES = [(Side.LEFT, "gauche"), (Side.RIGHT, "droite"), (Side.BOTH, "les deux")]
 MAP_REASONS = ["", "Inversion eau/graisse", "Échec de la séparation sur une zone", "Artefact de mouvement",
                "Champ de vue incomplet", "Série manquante ou inexploitable"]
+SWAP_REASON = "Inversion eau/graisse"
+SWAP_HINT = ("Le swap se corrige : valide ce QC, puis dans la section de ce bloc choisis Correction = "
+             "Corriger swap (le côté concerné), relance le Run et refais le QC de ce bloc.")
 SEG_REASONS = ["", "Trop d'erreurs", "Segment mal identifié", "Autre"]
 MENTIONS = {Mention.NOT_CHECKED: "non contrôlée", Mention.MAP_UNUSABLE: "cartographie non exploitable",
             Mention.SEGMENTATION_TO_REDO: "segmentation à refaire",
@@ -189,6 +192,14 @@ class BlockForm:
         tk.Label(self.frame, text=hint, bg=BG, fg=GREY).grid(row=row, column=2, sticky="w", padx=6)
         self.map_decision = self._decisions(row, MAP_CHOICES)[0]
         self.map_reason, self.map_comment = self._reason_and_comment(row, MAP_REASONS)
+        if self.method == "dixon3pt":     # a swap is corrected by a new Run: say how, right where it is seen
+            self._swap_hint = tk.Label(self.frame, text="", bg=BG, fg=ORANGE, anchor="w", justify="left")
+            self._swap_hint.grid(row=5, column=0, columnspan=6, sticky="w", padx=6)
+            self.map_reason.trace_add("write", lambda *_: self._show_swap_hint())
+
+    def _show_swap_hint(self):
+        swapped = self.map_reason.get() == SWAP_REASON
+        self._swap_hint.config(text=SWAP_HINT if swapped else "")
 
     def _build_segmentation_row(self):
         row = 3
@@ -447,13 +458,19 @@ class QCReviewWindow:
         self.top.title(f"MuReport : Contrôle qualité ({exam_id})")
         self._style()
         self._build_header()
-        body = tk.Frame(self.top, bg=BG, padx=12)
+        # buttons and summary stay at the bottom, always visible; the blocks scroll above them
+        self._build_actions()
+        summary = self._summary_frame()
+        scroll = ScrollFrame(self.top, BG)
+        scroll.outer.pack(fill=tk.BOTH, expand=True)
+        body = tk.Frame(scroll.inner, bg=BG, padx=12)
         body.pack(fill=tk.X)
         for block_exam_id, segment, method, job, label in runs:
             self.blocks.append(BlockForm(body, block_exam_id, segment, method, job,
                                          on_change=self._refresh_summary, on_copy=self._copy_into, label=label))
-        self._build_summary()
-        self._build_actions()
+        self._fill_summary(summary)
+        self.top.update_idletasks()
+        fit_to_screen(self.top, max(self.top.winfo_reqwidth(), 900), body.winfo_reqheight() + 360)
         self._resume_drafts()
         self._refresh_summary()
         self._tick()
@@ -476,17 +493,20 @@ class QCReviewWindow:
         self._timer = tk.Label(info, text="", bg=BG, fg=PRIMARY, font=("Helvetica", 12, "bold"))
         self._timer.pack(side=tk.RIGHT)
 
-    def _build_summary(self):
+    def _summary_frame(self):
         frame = tk.LabelFrame(self.top, text="  Ce que le rapport contiendra  ", bg="#eef2f7", fg=PRIMARY,
                               font=("Helvetica", 11, "bold"), bd=1, relief="solid", padx=10, pady=4)
-        frame.pack(fill=tk.X, padx=12, pady=(2, 6))
+        frame.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(2, 6))
+        return frame
+
+    def _fill_summary(self, frame):
         self._summary_lines = [tk.Label(frame, text="", bg="#eef2f7", anchor="w") for _ in self.blocks]
         for label in self._summary_lines:
             label.pack(fill=tk.X)
 
     def _build_actions(self):
         actions = tk.Frame(self.top, bg=BG, pady=6)
-        actions.pack(fill=tk.X, padx=12)
+        actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
         tk.Button(actions, text="Valider le QC", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
                   font=("Helvetica", 11, "bold"), command=self._validate).pack(side=tk.RIGHT)
         tk.Button(actions, text="Enregistrer (reprendre plus tard)", bg=BUTTON, fg=PRIMARY, relief="flat",
