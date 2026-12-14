@@ -27,7 +27,7 @@ class PipelineOutcome:
 def run_pipeline(catalog, image_source_for, job_store, source_dir, acquisition_id, method,
         output_dir, series, qc, exam_id=None, patient_name=None, exam_date=None,
         debug=False, qc_dir=None, action=None, multicenter=False, seg_series=None,
-        ext_seg=None
+        ext_seg=None, series_uids=None
         ):
     if not exam_id :
         exams = catalog.find_exams(patient_name)
@@ -49,7 +49,7 @@ def run_pipeline(catalog, image_source_for, job_store, source_dir, acquisition_i
     job = Job(source_dir=source_dir, exam_id=exam_id, segment=segment_name,
               method_name=method_name, series=series, method_params=method_params,
               exam_date=exam_date, qc = qc, qc_dir = qc_dir, multicenter = multicenter, 
-              seg_series=seg_series, ext_seg=ext_seg)
+              seg_series=seg_series, ext_seg=ext_seg, series_uids=series_uids)
     run_job(job=job, output_dir=output_dir, image_source_for=image_source_for, job_store=job_store, debug=debug, decision=None, action=action)
     if job.state == JobState.SUSPENDED:
         return PipelineOutcome(

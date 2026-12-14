@@ -100,3 +100,17 @@ def test_prior_exams_ask_the_pacs_twice_not_three_times():
     find = FakeFind([_study("CL0TEST", "20250612"), _study("CL0OLD", "20240108")])
     PacsExamCatalog(find).find_prior_exams("CL0TEST")
     assert find.asked == [("STUDY", "CL0TEST", None), ("STUDY", None, NAME)]
+
+
+def test_two_studies_with_the_same_series_number_are_told_apart_by_their_uids():
+    """Seen on the station: one Exam ID, two studies, a series 13 in each; only one is the T2."""
+    answers = [_Answer(SeriesNumber=13, SeriesDescription="T2mapping CUISSES", SeriesInstanceUID="1.2.t2",
+                       StudyInstanceUID="1.2.studyA", SeriesDate="20261203", SeriesTime="103200"),
+               _Answer(SeriesNumber=13, SeriesDescription="localizer", SeriesInstanceUID="1.2.loc",
+                       StudyInstanceUID="1.2.studyB", SeriesDate="20261203", SeriesTime="110500")]
+    find = SimpleNamespace(search_data=lambda criteria: answers)
+
+    series = PacsExamCatalog(find).show_series("CL0TEST")
+
+    assert [(s.series_id, s.series_instance_uid, s.study_instance_uid, s.series_time) for s in series] == [
+        ("13", "1.2.t2", "1.2.studyA", "103200"), ("13", "1.2.loc", "1.2.studyB", "110500")]

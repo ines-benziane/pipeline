@@ -23,12 +23,13 @@ class PacsExamCliRetriever(ExamRetriever) :
         self.mover_factory = mover_factory or Move
 
 
-    def retrieve_exam(self, exam_id, destination_dir, *, series=None, mode=DeidentificationMode.CLINICAL):
+    def retrieve_exam(self, exam_id, destination_dir, *, series=None, series_uids=None,
+                      mode=DeidentificationMode.CLINICAL):
         """Retrieve the series of a clinical exam from Telemis, anonymized in memory (see the port for the errors)."""
         if mode is not DeidentificationMode.CLINICAL:
             raise NotImplementedError(f"{mode.value}: only clinical retrieval is implemented")
         found = self._series_of(exam_id)
-        wanted = _pick(found, series, exam_id)
+        wanted = _pick(found, series, exam_id, series_uids)
         self._transfer(wanted, destination_dir)
         return _result(exam_id, destination_dir, wanted, mode)
 
@@ -62,14 +63,21 @@ class PacsExamCliRetriever(ExamRetriever) :
         mover.final_global_sort()
 
 
-def _pick(found, series, exam_id):
+def _pick(found, series, exam_id, series_uids=None):
     """Series to transfer, {number: [series]}: all of them if series is None, else the requested ones, which must
-    exist on the PACS and be unique in the exam (never one of several picked at random)."""
+    exist on the PACS and be unique in the exam (never one of several picked at random).
+    series_uids: {number: SeriesInstanceUID} of the series chosen in MuReport's list; it tells apart two studies
+    of the exam using the same number (e.g. two series 13, only one is the T2)."""
     if series is None:
         return found
     missing = [n for n in series if n not in found]
     if missing:
         raise SeriesNotFoundError(exam_id, missing)   # a typo in the series numbers: nothing transferred
+    found = dict(found)
+    for number, uid in (series_uids or {}).items():   # keep only the chosen one of a number used twice
+        chosen = [ds for ds in found.get(int(number), []) if str(getattr(ds, "SeriesInstanceUID", "")) == uid]
+        if chosen:
+            found[int(number)] = chosen
     duplicates = {n: [str(getattr(ds, "SeriesDescription", "")) for ds in found[n]] for n in series if len(found[n]) > 1}
     if duplicates:
         raise DuplicateSeriesError(exam_id, duplicates)

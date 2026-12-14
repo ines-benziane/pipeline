@@ -36,8 +36,14 @@ class ExamSummary():
 
 @dataclass
 class SeriesSummary():
+    """One series of an exam on the PACS. The technicien sees the number and the description (and the series
+    date and time when two studies of the exam use the same number); the UIDs tell them apart, never shown."""
     description : str
     series_id : str
+    series_instance_uid : str = ""
+    study_instance_uid : str = ""
+    series_date : str = ""
+    series_time : str = ""
 
 
 class ExamCatalog(ABC):

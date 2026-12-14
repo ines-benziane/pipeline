@@ -170,3 +170,15 @@ def test_a_series_number_used_by_several_studies_is_refused_before_any_transfer(
 
     assert error.value.duplicates == {18: ["VIBE_3TE_CUISSES", "DIXON_FOREARM"]}
     assert move.created == []                                         # nothing asked to Telemis
+
+
+def test_the_series_chosen_in_the_list_is_the_one_transferred_when_its_number_is_used_twice(tmp_path):
+    """Same exam, but the technicien clicked the 18 of the first study in MuReport's list: its UID tells them apart."""
+    class TwoStudies(FakeFind):
+        def search_data(self, criteria):
+            return super().search_data(criteria) + [SimpleNamespace(SeriesNumber="18", SeriesDescription="DIXON_FOREARM",
+                                                                     StudyInstanceUID="study-2", SeriesInstanceUID="uid-18b")]
+    move = fake_move()
+    _retriever(move, TwoStudies()).retrieve_exam(EXAM, tmp_path, series=[18, 19], series_uids={18: "uid-18"})
+
+    assert move.created[0].moved == ["uid-18", "uid-19"]              # the forearm 18 is never asked for

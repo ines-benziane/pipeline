@@ -33,7 +33,8 @@ class DuplicateSeriesError(ExamRetrieverError):
     def __init__(self, exam_id, duplicates):
         detail = "; ".join(f"{n}: {', '.join(descriptions)}" for n, descriptions in duplicates.items())
         super().__init__(f"Series number used by several studies of exam {exam_id} ({detail})",
-                         hint="this exam cannot be retrieved by series number; use a Source directory")
+                         hint="choose the series with the Choisir button next to Series in MuReport, "
+                              "or use a Source directory")
         self.exam_id = exam_id
         self.duplicates = duplicates
 
@@ -74,10 +75,12 @@ class ExamRetrievalResult():
 
 class ExamRetriever(ABC):
     @abstractmethod
-    def retrieve_exam(self, exam_id, destination_dir, *, series=None, mode=DeidentificationMode.CLINICAL) -> ExamRetrievalResult :
+    def retrieve_exam(self, exam_id, destination_dir, *, series=None, series_uids=None,
+                      mode=DeidentificationMode.CLINICAL) -> ExamRetrievalResult :
         """
         Retrieve the given series of the exam, de-identified according to `mode`, into destination_dir.
         series: numbers of the series to retrieve; None retrieves the whole exam.
+        series_uids: {number: SeriesInstanceUID} for the numbers used by several studies of the exam: which one.
         mode: an adapter may support only some modes; an unsupported one raises NotImplementedError.    
 
         Raises:

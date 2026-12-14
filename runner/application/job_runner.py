@@ -60,7 +60,8 @@ def run_job(job, output_dir, image_source_for, job_store, debug=False, decision=
                                               exam_id=job.exam_id, qc=job.qc, qc_dir=job.qc_dir, decision=decision,
                                               debug=debug, multicenter=job.multicenter, seg_series=job.seg_series)
         else:
-            images = image_source_for(job.source_dir).load(job.exam_id, list(job.series) + list(job.seg_series or []))
+            images = image_source_for(job.source_dir).load(job.exam_id, list(job.series) + list(job.seg_series or []),
+                                                           series_uids=job.series_uids)
             ctx = RunContext(images=images, exam_id=job.exam_id, workdir=job.workdir,
                              segment=job.segment, series=job.series, qc=job.qc, params=job.method_params,
                              exam_date=job.exam_date, qc_dir=job.qc_dir, decision=decision, debug=debug,

@@ -32,7 +32,7 @@ class FakeRetriever(ExamRetriever):
         self.error = error
         self.calls = []
 
-    def retrieve_exam(self, exam_id, destination_dir, *, series=None, mode=None):
+    def retrieve_exam(self, exam_id, destination_dir, *, series=None, series_uids=None, mode=None):
         self.calls.append((exam_id, series))
         self.folder = Path(destination_dir)
         for number in series:

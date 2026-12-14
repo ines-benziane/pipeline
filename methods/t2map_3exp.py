@@ -25,7 +25,8 @@ from results_writer.writer import parse_table
 from results_writer.json_writer import JsonWriter
 
 from methods.external_segmentation import read_external_segmentation
-from methods.patient_measures import patient_measures
+from header_info.patient_measures import patient_measures
+from header_info.series_identity import series_identity
 
 class T2Map3ExpMethod(Method):
     name = "t2map_3exp"
@@ -87,6 +88,7 @@ class T2Map3ExpMethod(Method):
             )
         exam_date = stack.single("StudyDate")
         measures = patient_measures(stack)
+        identity = series_identity(stack)
         announce("parsing T2 DICOM series...", level=1)
         try:
             info, volumes = parse_dicom_msme(stack, min_echo_num=8)
@@ -155,6 +157,7 @@ class T2Map3ExpMethod(Method):
             "biomarker": self.biomarker,
             "segmentation": "external" if ctx.ext_seg else MODEL_BY_SEGMENT[ctx.segment],
             **measures,
+            **identity,
         }
 
         json_path = self.write_results(results, roi, labels, metadata, ctx.workdir, ctx.decision,

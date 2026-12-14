@@ -1,9 +1,9 @@
-"""Patient height and weight: DICOM headers -> result JSON metadata (methods/patient_measures.py)."""
+"""Patient height and weight: DICOM headers -> result JSON metadata (header_info/patient_measures.py)."""
 
 import pandas as pd
 import pytest
 
-from methods.patient_measures import patient_measures
+from header_info.patient_measures import patient_measures
 from results_writer.writer import parse_table
 
 

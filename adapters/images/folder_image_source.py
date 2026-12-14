@@ -11,7 +11,8 @@ class FolderImageSource(ImageSource):
     def __init__(self, source_dir):
         self.source_dir = source_dir
 
-    def load(self, exam_id, series):
+    def load(self, exam_id, series, series_uids=None):
+        """series_uids: not used, a folder given by hand holds one study."""
         stack = DicomStack(self.source_dir)
         present = {int(n) for n in stack.unique("SeriesNumber")}
         missing = [n for n in series if n not in present]

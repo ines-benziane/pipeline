@@ -21,3 +21,15 @@ def test_load_exam_jobs_keeps_only_this_exam(tmp_path):
         store.save(make_job(job_id))
     assert [job.job_id for job in store.load_exam_jobs("EX")] == [
         "EX-20261101-100000-aaaa", "EX-20261102-100000-bbbb"]
+
+
+def test_the_series_chosen_in_the_list_come_back_with_their_numbers(tmp_path):
+    """JSON keys are text: the numbers of series_uids must come back as numbers, as in job.series."""
+    from adapters.storage.file_job_store import FileJobStore
+    from runner.domain.job import Job
+    store = FileJobStore(tmp_path)
+    job = Job(exam_id="CL0TEST", source_dir=None, segment="thighs", method_name="t2map_3exp", series=[13],
+              series_uids={13: "1.2.t2"})
+    store.save(job)
+
+    assert store.load(job.job_id).series_uids == {13: "1.2.t2"}

@@ -28,7 +28,8 @@ from musegai.io import Image
 from musegai.api import run_model
 
 from methods.external_segmentation import read_external_segmentation
-from methods.patient_measures import patient_measures
+from header_info.patient_measures import patient_measures
+from header_info.series_identity import series_identity
 from methods.get_results.getresults import getresults
 from methods.quality_check.qc import quality_check_volumes, quality_check_seg, save_gif
 
@@ -161,6 +162,7 @@ class Dixon3ptMethod(Method) :
             )
         exam_date = stack.single("StudyDate")
         measures = patient_measures(stack)
+        identity = series_identity(stack)
         announce("parsing Dixon DICOM series...", level=1)
         try :
             info, volumes = parse_dicom_dixon_default(stack, npoint=3)
@@ -205,7 +207,7 @@ class Dixon3ptMethod(Method) :
             volume.write(Path(ctx.workdir) / "ffmap.mha", ffmap)
             volume.write(Path(ctx.workdir) / "mask.mha", mask)
             volume.write(Path(ctx.workdir) / "echo_times.mha", echo_times)
-            echo_times_record = {"echo_times": list(echo_times), "exam_date": exam_date, **measures}
+            echo_times_record = {"echo_times": list(echo_times), "exam_date": exam_date, **measures, **identity}
             (Path(ctx.workdir) / "echo_times_record.json").write_text(json.dumps(echo_times_record))
             for i, vol in enumerate(volumes):
                 volume.write(Path(ctx.workdir) / f"echo_{i}.mha", vol)
@@ -224,6 +226,7 @@ class Dixon3ptMethod(Method) :
             "biomarker": self.biomarker,
             "segmentation": "external" if ctx.ext_seg else MODEL_BY_SEGMENT[ctx.segment],
             **measures,
+            **identity,
         }
 
         json_path = self.write_results(ffmap, rois, labels, metadata, ctx.workdir, ctx.decision,
@@ -246,7 +249,8 @@ class Dixon3ptMethod(Method) :
             metadata = {"exam_id": exam_id, "exam_date": exam_date, "segment": segment,
                         "method": self.name, "version": self.version, "acquisition": self.report_acquisition,
                         "biomarker": self.biomarker, "segmentation": MODEL_BY_SEGMENT[segment],
-                        **{k: echo_times_record.get(k) for k in ("patient_size", "patient_weight")}}
+                        **{k: echo_times_record.get(k) for k in ("patient_size", "patient_weight",
+                                                                 "series_numbers", "series_uids", "study_uid")}}
             json_path = self.write_results(ffmap, rois, labels, metadata, workdir, decision)
             result = Result(json_path, auto_valid=True, provenance={"name": self.name, "version": self.version})
             return result
@@ -256,7 +260,8 @@ class Dixon3ptMethod(Method) :
             metadata = {"exam_id": exam_id, "exam_date": exam_date, "segment": segment,
                         "method": self.name, "version": self.version, "acquisition": self.report_acquisition,
                         "biomarker": self.biomarker, "segmentation": MODEL_BY_SEGMENT[segment],
-                        **{k: echo_times_record.get(k) for k in ("patient_size", "patient_weight")}}
+                        **{k: echo_times_record.get(k) for k in ("patient_size", "patient_weight",
+                                                                 "series_numbers", "series_uids", "study_uid")}}
             ffmap = volume.read(Path(workdir) / "ffmap.mha")
             roi = [volume.read(Path(workdir) / "roi.mha")]
             labels_obj = io.read_labels(Path(workdir) / "labels.txt")

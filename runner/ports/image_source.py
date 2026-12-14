@@ -11,9 +11,10 @@ from runner.ports.exam_retriever import ExamNotFoundError, IncompleteRetrievalEr
 
 class ImageSource(ABC):
     @abstractmethod
-    def load(self, exam_id, series) -> DicomStack:
+    def load(self, exam_id, series, series_uids=None) -> DicomStack:
         """Images of the given series of the exam, already loaded (nothing left to read once returned).
         series: numbers of the series a run needs (its Series + Segmentation series).
+        series_uids: {number: SeriesInstanceUID} chosen in MuReport's list, for a number used by several studies.
 
         Raises:
             ExamNotFoundError: exam_id does not match any known exam.

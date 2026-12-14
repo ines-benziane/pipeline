@@ -28,7 +28,12 @@ class PacsExamCatalog(ExamCatalog):
         result = self.finder.search_data(SearchCriteria(level="SERIES", patient_id=exam_id))
         if not result:
             raise ExamNotFoundError(exam_id)   # also when the PACS is unreachable: Find returns [] in both cases
-        series = [SeriesSummary(description=str(ds.get("SeriesDescription", "")), series_id=str(ds.SeriesNumber))
+        series = [SeriesSummary(description=str(ds.get("SeriesDescription", "")),
+                                series_id=str(ds.SeriesNumber),
+                                series_instance_uid=str(ds.get("SeriesInstanceUID", "")),
+                                study_instance_uid=str(ds.get("StudyInstanceUID", "")),
+                                series_date=str(ds.get("SeriesDate", "")),
+                                series_time=str(ds.get("SeriesTime", "")))
                   for ds in result if ds.get("SeriesNumber") not in (None, "")]
         return sorted(series, key=lambda s: int(s.series_id))
 

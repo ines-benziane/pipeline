@@ -30,6 +30,7 @@ class FileJobStore(JobStore):
             "method_params": job.method_params,
             "multicenter": job.multicenter,
             "seg_series": job.seg_series,
+            "series_uids": job.series_uids,
             "qc": job.qc,
             "qc_dir": str(job.qc_dir) if job.qc_dir else None,
             "ext_seg": str(job.ext_seg) if job.ext_seg else None,
@@ -56,6 +57,8 @@ class FileJobStore(JobStore):
             method_params=data.get("method_params"),
             multicenter=data.get("multicenter"),
             seg_series=data["seg_series"],
+            # JSON keys are text: numbers again; absent in jobs written before
+            series_uids={int(n): uid for n, uid in data["series_uids"].items()} if data.get("series_uids") else None,
             qc=data.get("qc", "off"),
             qc_dir=Path(data["qc_dir"]) if data.get("qc_dir") else None,
             ext_seg=Path(data["ext_seg"]) if data.get("ext_seg") else None,

@@ -7,7 +7,7 @@ class FakeImageSource:
     def __init__(self, asked, source_dir):
         self.asked, self.source_dir = asked, source_dir
 
-    def load(self, exam_id, series):
+    def load(self, exam_id, series, series_uids=None):
         self.asked.append((self.source_dir, exam_id, list(series)))
         return IMAGES
 

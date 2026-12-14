@@ -38,6 +38,7 @@ class Job:
     qc_dir: Path | None = None
     multicenter: bool | None = False
     seg_series: dict | None = None
+    series_uids: dict | None = None   # {number: SeriesInstanceUID} chosen in MuReport's list (number in 2 studies)
     ext_seg: Path | None = None
 
     def __post_init__(self):
