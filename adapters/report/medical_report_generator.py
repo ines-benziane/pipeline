@@ -2,10 +2,11 @@ import base64
 from pathlib import Path
 
 from medical_report.interface.orchestrator import get_exam
-from medical_report.section_generator.generate_pdf import OUTPUT_FILE, create_pdf
+from medical_report.section_generator.generate_pdf import create_pdf
 from adapters.pacs.patient_identity import PatientIdentityError, fetch_identity
 from runner.domain.blocks import BIOMARKERS, BLOCKS
 from runner.domain.qc_review import SectionFate, latest_validated, section_plan
+from runner.domain.report_name import report_file_name
 
 from runner.ports.report_generator import NoPDFGeneratedError, NoResultsFoundError, NoSectionAfterQCError, ReportGenerator
 from adapters.storage.file_qc_review_store import FileQCReviewStore
@@ -43,10 +44,12 @@ class MedicalReportGenerator(ReportGenerator):
         except PatientIdentityError as error :
             identity = None
             print(f"Warning: patient identity not found ({error}). Fill in the name and birth date by hand in the report.")
-        pdf_path = output_dir / OUTPUT_FILE
-        pdf_path.unlink(missing_ok=True)
+        # "2025_CL2KZ260107_DU_Ba.pdf": a new name each time (_2, _3...), an earlier report is never overwritten
+        output_name = report_file_name(exam_ids[0], exam_date, (identity or {}).get("last_name"),
+                                       (identity or {}).get("first_name"), [p.name for p in output_dir.iterdir()])
+        pdf_path = output_dir / output_name
         notes_out = left_out | set(map(tuple, left_out_notes))
-        create_pdf(exams, output_dir=output_dir, output_name=OUTPUT_FILE, lang=lang, patient_identity=identity,
+        create_pdf(exams, output_dir=output_dir, output_name=output_name, lang=lang, patient_identity=identity,
                    doctor_notes=self._doctor_notes(note_store, exam_ids[0], skip=notes_out),
                    left_out=[f"{segment}/{BIOMARKERS[method]}" for segment, method in sorted(left_out)])
         if not pdf_path.exists():

@@ -7,7 +7,7 @@ Note: the legs Dixon of this exam has a known right-side water/fat swap (FF ~96 
 that the report shows exactly what the JSON contains, not that the value is clinically right (RES-001).
 
 No section config is passed: the report uses medical_report's default config.json, like the GUI and `pipeline report`.
-Values are checked in the HTML that weasyprint converts into the PDF (Medical_report.html).
+Values are checked in the HTML that weasyprint converts into the PDF (same name as the PDF, .html).
 """
 
 import json
@@ -64,7 +64,7 @@ def report(tmp_path_factory):
     store = _all_checked()
     pdf = MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=store).generate(
         [EXAM_ID], FIXTURES, out, lang="fr")
-    html = (out / "Medical_report.html").read_text(encoding="utf-8")
+    html = pdf.with_suffix(".html").read_text(encoding="utf-8")   # the HTML weasyprint read, next to the PDF
     return pdf, html
 
 
@@ -140,7 +140,7 @@ def test_report_produced_with_blank_identity_when_pacs_fails(tmp_path, capsys):
     to be filled in by hand, and the user is warned."""
     pdf = MedicalReportGenerator(identity_provider=_pacs_unreachable, qc_store=_all_checked()).generate(
         [EXAM_ID], FIXTURES, tmp_path, lang="fr")
-    text = _text((tmp_path / "Medical_report.html").read_text(encoding="utf-8"))
+    text = _text(pdf.with_suffix(".html").read_text(encoding="utf-8"))
 
     assert pdf.exists()
     assert "Patient(e) : Date de naissance : Adressé" in text
@@ -170,9 +170,9 @@ def test_height_and_weight_printed_in_the_header_when_known(tmp_path):
         exam["metadata"].update(patient_size=1.68, patient_weight=61.0)
         (data / f.name).write_text(json.dumps(exam), encoding="utf-8")
 
-    MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=_all_checked()).generate(
+    pdf = MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=_all_checked()).generate(
         [EXAM_ID], data, tmp_path / "out", lang="fr")
-    text = _text((tmp_path / "out" / "Medical_report.html").read_text(encoding="utf-8"))
+    text = _text(pdf.with_suffix(".html").read_text(encoding="utf-8"))
 
     assert "Taille : 1.68 m · Poids : 61 kg" in text
 
@@ -205,9 +205,9 @@ def _notes(tmp_path, *blocks):
 
 def _report_with_notes(tmp_path, notes, blocks=BLOCKS):
     out = tmp_path / "out"
-    MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=store_with_validated(EXAM_ID, blocks),
-                           note_store=notes).generate([EXAM_ID], FIXTURES, out, lang="fr")
-    return (out / "Medical_report.html").read_text(encoding="utf-8")
+    pdf = MedicalReportGenerator(identity_provider=_fake_pacs, qc_store=store_with_validated(EXAM_ID, blocks),
+                                 note_store=notes).generate([EXAM_ID], FIXTURES, out, lang="fr")
+    return pdf.with_suffix(".html").read_text(encoding="utf-8")
 
 
 def test_a_note_appears_under_its_section_with_its_images(tmp_path):

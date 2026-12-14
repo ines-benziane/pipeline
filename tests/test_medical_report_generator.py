@@ -52,11 +52,12 @@ def test_generate_raises_when_create_pdf_writes_nothing(tmp_path, monkeypatch):
         generator.generate(["exam_test"], tmp_path / "data", output_dir)
 
 
-def test_generate_does_not_return_stale_pdf(tmp_path, monkeypatch):
+def test_earlier_report_is_kept_and_never_returned(tmp_path, monkeypatch):
+    """The new report gets a new name (_2): an earlier one is neither overwritten nor taken for the new one."""
     output_dir = tmp_path / "out"
     output_dir.mkdir()
-    stale_pdf = output_dir / mrg.OUTPUT_FILE
-    stale_pdf.write_bytes(b"old stale pdf content")
+    earlier = output_dir / "2026_exam_test.pdf"
+    earlier.write_bytes(b"earlier report")
 
     monkeypatch.setattr(mrg, "get_exam", _fake_get_exam)
     monkeypatch.setattr(mrg, "create_pdf", _fake_create_pdf_writes_nothing)
@@ -65,7 +66,7 @@ def test_generate_does_not_return_stale_pdf(tmp_path, monkeypatch):
     with pytest.raises(NoPDFGeneratedError):
         generator.generate(["exam_test"], tmp_path / "data", output_dir)
 
-    assert not stale_pdf.exists()
+    assert earlier.read_bytes() == b"earlier report"
 
 
 # --- QC filter: a section appears only if the latest validated QC of its block lets it appear

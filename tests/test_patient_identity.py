@@ -42,7 +42,8 @@ def test_query_by_exam_id_and_dicom_date(pacs):
 def test_identity_formatted_for_the_report(pacs):
     pacs.answer = [_study("DOE^JOHN", "19800101")]
 
-    assert fetch_identity("CLX", "2026-01-12") == {"patient_name": "DOE JOHN", "birth_date": "01/01/1980"}
+    assert fetch_identity("CLX", "2026-01-12") == {"patient_name": "DOE JOHN", "birth_date": "01/01/1980",
+                                                   "last_name": "DOE", "first_name": "JOHN"}
 
 
 def test_several_studies_of_the_same_patient_accepted(pacs):

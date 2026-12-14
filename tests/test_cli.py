@@ -172,7 +172,8 @@ def test_report_generates_the_pdf(run, tmp_path, monkeypatch):
                  "--output-dir", str(tmp_path), "--lang", "fr")
 
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "Medical_report.pdf").read_bytes()[:5] == b"%PDF-"
+    [pdf] = tmp_path.glob("*.pdf")
+    assert pdf.read_bytes()[:5] == b"%PDF-"
 
 
 def test_report_without_validated_qc_is_a_clean_error(run, tmp_path, monkeypatch):
@@ -182,7 +183,7 @@ def test_report_without_validated_qc_is_a_clean_error(run, tmp_path, monkeypatch
 
     assert result.exit_code == 1
     assert "Error:" in result.output
-    assert not (tmp_path / "Medical_report.pdf").exists()
+    assert not list(tmp_path.glob("*.pdf"))
 
 
 def test_report_for_unknown_exam_is_a_clean_error(run, tmp_path):

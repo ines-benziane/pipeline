@@ -22,9 +22,11 @@ def fetch_identity(exam_id, exam_date) :
     if len(identities) > 1:
         raise PatientIdentityError(f"{len(result)} studies for {exam_id} on {exam_date} with different identities")
     name, birth_date = identities[0]
-
+    last_name, _, first_name = name.partition("^")
     # DICOM: name "NAME^FIRSTNAME", birth date "19800101" -> "NAME FIRSTNAME", "01/01/1980"
+    last_name, _, first_name = name.partition("^")   # "NAME^FIRSTNAME": apart, for the PDF file name
     name = name.replace("^", " ").strip()
     if len(birth_date) == 8:
         birth_date = f"{birth_date[6:8]}/{birth_date[4:6]}/{birth_date[0:4]}"
-    return {"patient_name": name, "birth_date": birth_date}
+    return {"patient_name": name, "birth_date": birth_date,
+            "last_name": last_name.strip(), "first_name": first_name.strip()}
