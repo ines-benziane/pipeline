@@ -12,7 +12,7 @@ from methods.t2map_3exp import T2Map3ExpMethod
 
 from sections import SectionForm
 from session import ReportSession
-from widgets import BusyLine, ScrollFrame, fit_to_screen, make_shadow_button
+from widgets import BusyLine, ScrollFrame, fit_to_screen, in_background, make_shadow_button
 from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
 from prior_exam_window import open_prior_exam_window
@@ -20,6 +20,8 @@ from report_plan_window import open_report_plan_window
 from adapters.storage.file_job_store import FileJobStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.application.prior_exam_checking import current_series_from_runs
+from runner.application.redo_from_qc import redo_from_qc
+from adapters.images.image_sources import image_source_for
 from runner.domain.prior_exam import BlockSeries
 
 
@@ -214,7 +216,30 @@ class MainApp():
             return
         self._set_review_status("")
         open_qc_review(self.root, exam_id, store=self.qc_store, busy=self._review_busy,
-                       on_validated=lambda exam_id: self._on_generate_report(after_qc=True))
+                       on_validated=lambda exam_id: self._on_generate_report(after_qc=True), on_redo=self._redo_block)
+
+    def _redo_block(self, job_id, action, title):
+        """'Refaire avec un swap' in the QC: the block's finished run is computed again with the correction
+        (redo_from_qc, in the background). The QC of the new run is done by reopening Contrôle qualité."""
+        for button in (self._run_btn, self._add_section_btn, self._report_btn):
+            button.config(state="disabled")
+        self._set_review_status("")
+        self._review_busy.show(f"{title} : nouveau calcul avec le swap, patiente (ne ferme pas MuReport)...")
+
+        def done(result, error):
+            self._review_busy.hide()
+            for button in (self._run_btn, self._add_section_btn, self._report_btn):
+                button.config(state="normal")
+            if error is not None:
+                self._set_review_status("Error, see message")
+                messagebox.showerror("Refaire avec un swap", f"{title} :\n{type(error).__name__}: {error}",
+                                     parent=self.root)
+                return
+            self._set_review_status(f"{title} recalculé : contrôle-le dans Contrôle qualité.")
+            messagebox.showinfo("Refaire avec un swap", f"{title} est recalculé.\nClique Contrôle qualité pour "
+                                "contrôler le nouveau run.", parent=self.root)
+
+        in_background(self.root, lambda: redo_from_qc(job_id, action, image_source_for, FileJobStore()), done)
 
     def _on_doctor_note(self):
         """Open the doctor's note window on the exam of the bottom part."""

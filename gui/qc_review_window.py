@@ -100,14 +100,16 @@ _open_windows = {}   # exam_id -> its QC window while it is open: one window per
 _loading = set()     # exams whose QC window is being prepared (results read in the background)
 
 
-def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None, prior_store=None, busy=None):
+def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=None, prior_store=None, busy=None,
+                   on_redo=None):
     """Open the QC window on the exam, or say there is nothing to check (then no window).
     The blocks of the prior exam chosen for it (if any) are shown too, after the exam's own: everything the report
     will compare is checked in one go.
     The results files are read in the background (they are large, on the network share): `busy` (a BusyLine of
     the main window) says so meanwhile, then the window opens. Returns the window only if it is already open
     (or if the read ran at once, in the tests).
-    Already open for this exam: that window is brought back (and shaken) instead of opening a second one."""
+    Already open for this exam: that window is brought back (and shaken) instead of opening a second one.
+    `on_redo(job_id, action, title)`: computes a Dixon block again with a swap correction (the main window does it)."""
     window = _open_windows.get(exam_id)
     if window is not None and window.top.winfo_exists():
         bring_back(window.top)
@@ -137,7 +139,8 @@ def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=Non
         if not runs:
             messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
             return
-        opened["window"] = _open_windows[exam_id] = QCReviewWindow(parent, exam_id, runs, store, on_validated, drafts)
+        opened["window"] = _open_windows[exam_id] = QCReviewWindow(parent, exam_id, runs, store, on_validated, drafts,
+                                                                    on_redo=on_redo)
 
     _loading.add(exam_id)
     if busy is not None:
@@ -179,8 +182,9 @@ def runs_to_check(store, job_store, exam_id):
 class BlockForm:
     """The widgets of one block and the QC they describe. `job` is the run checked."""
 
-    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label=""):
-        """exam_id: the exam of this block (the window's exam, or its prior exam: then `label` says so)."""
+    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label="", on_redo=None):
+        """exam_id: the exam of this block (the window's exam, or its prior exam: then `label` says so).
+        on_redo(block): 'Refaire avec un swap' clicked (Dixon blocks only; None: no button)."""
         self.exam_id, self.segment, self.method, self.job = exam_id, segment, method, job
         self.title = label + _block_title(segment, method)
         self.qc_id = _new_qc_id(exam_id)
@@ -192,7 +196,7 @@ class BlockForm:
         self.qc_dir = Path(job.qc_dir) if job.qc_dir else None
         self.frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QC.TLabelframe")
         self.frame.pack(fill=tk.X, pady=(0, 6))
-        self._build_top(on_copy)
+        self._build_top(on_copy, on_redo)
         self._build_header()
         self._build_map_row()
         self._build_segmentation_row()
@@ -202,9 +206,14 @@ class BlockForm:
 
     # --- widgets
 
-    def _build_top(self, on_copy):
+    def _build_top(self, on_copy, on_redo=None):
         top = tk.Frame(self.frame, bg=BG)
         top.grid(row=0, column=0, columnspan=6, sticky="we", pady=(0, 2))
+        self.redo_btn = None
+        if on_redo is not None and self.method == "dixon3pt":   # a swap is a Dixon fault (T2 uses the raw echoes)
+            self.redo_btn = tk.Button(top, text="Refaire avec un swap...", bg=BUTTON, fg=PRIMARY, relief="flat",
+                                      padx=8, command=lambda: on_redo(self))
+            self.redo_btn.pack(side=tk.RIGHT, padx=6)
         tk.Label(top, text=f"run {self.job.job_id}", bg=BG, fg=GREY).pack(side=tk.LEFT, padx=6)
         if not self._can_open_itksnap():
             tk.Label(top, text="segmentation absente du dossier de QC (run lancé sans mode QC) : ITK-SNAP indisponible",
@@ -484,7 +493,7 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, runs, store, on_validated=None, drafts=None):
+    def __init__(self, parent, exam_id, runs, store, on_validated=None, drafts=None, on_redo=None):
         """Opened through open_qc_review, which checks first that there is something to check.
         `runs`: (exam_id, segment, method, job, label) of each block shown: the exam's, then its prior exam's.
         `drafts`: the draft to fill back in for each run (None: none), already read; not given: read here.
@@ -492,6 +501,7 @@ class QCReviewWindow:
         (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
         self.on_validated = on_validated
+        self.on_redo = on_redo
         self.store = store
         self.author = getpass.getuser()
         self.started_at = datetime.now()
@@ -510,7 +520,8 @@ class QCReviewWindow:
         body.pack(fill=tk.X)
         for block_exam_id, segment, method, job, label in runs:
             self.blocks.append(BlockForm(body, block_exam_id, segment, method, job,
-                                         on_change=self._refresh_summary, on_copy=self._copy_into, label=label))
+                                         on_change=self._refresh_summary, on_copy=self._copy_into, label=label,
+                                         on_redo=self._redo if on_redo is not None else None))
         self._fill_summary(summary)
         self.top.update_idletasks()
         fit_to_screen(self.top, max(self.top.winfo_reqwidth(), 900), body.winfo_reqheight() + 360)
@@ -606,6 +617,21 @@ class QCReviewWindow:
         target.fill_from(copied, f"entrées copiées depuis {source.title} : à vérifier avant de valider")
         self._refresh_summary()
 
+    def _redo(self, block):
+        """'Refaire avec un swap': which side, then confirm; the window closes and the main window computes."""
+        action = ask_swap_side(self.top, block.title)
+        if action is None:
+            return
+        if not messagebox.askyesno(
+                "Refaire avec un swap",
+                f"{block.title} sera recalculé avec la correction choisie, dans un nouveau run "
+                f"(l'ancien est gardé).\n\nCette fenêtre va se fermer : ce qui n'est pas enregistré sera perdu "
+                f"(bouton Enregistrer d'abord si besoin).\nQuand le calcul est fini, rouvre le Contrôle qualité "
+                f"pour contrôler le nouveau run.\n\nContinuer ?", parent=self.top):
+            return
+        self.top.destroy()
+        self.on_redo(block.job.job_id, action, block.title)
+
     def _filled_blocks(self):
         return [block for block in self.blocks if block.touched()]
 
@@ -676,6 +702,33 @@ class QCReviewWindow:
             messagebox.showinfo("QC", "Aucun bloc rempli : rien à valider.", parent=self.top)
             return
         self._save(to_save, f"{len(to_save)} QC validé(s) pour l'examen {self.exam_id}.", offer_report=True)
+
+
+SWAP_SIDES = [   # (button text, Dixon action); the patient's side, as in the sections' Correction (Dixon)
+    ("Droite du patient\n(à gauche de l'image)", "swap-right"),
+    ("Gauche du patient\n(à droite de l'image)", "swap-left"),
+    ("Les deux côtés", "global-swap"),
+]
+
+
+def ask_swap_side(parent, title):
+    """Small window: on which side of the patient is the swap? Returns the Dixon action, or None (closed)."""
+    dialog = tk.Toplevel(parent, bg=BG)
+    dialog.title("Refaire avec un swap")
+    dialog.transient(parent)
+    chosen = {}
+    tk.Label(dialog, text=f"{title}\nOù est le swap ? (l'aperçu est en vue radiologique : la droite du patient "
+             f"est à gauche de l'image)", bg=BG, fg=PRIMARY, justify="left", padx=12, pady=8).pack(fill=tk.X)
+    buttons = tk.Frame(dialog, bg=BG, padx=12, pady=8)
+    buttons.pack()
+    for text, action in SWAP_SIDES:
+        tk.Button(buttons, text=text, bg=BUTTON, fg=PRIMARY, relief="flat", padx=10, pady=4, width=22,
+                  command=lambda action=action: (chosen.update(action=action), dialog.destroy())
+                  ).pack(side=tk.LEFT, padx=4)
+    tk.Button(dialog, text="Annuler", bg=BG, relief="flat", command=dialog.destroy).pack(pady=(0, 8))
+    dialog.grab_set()
+    dialog.wait_window()
+    return chosen.get("action")
 
 
 def _french_date(iso):

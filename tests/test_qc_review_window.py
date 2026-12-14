@@ -313,3 +313,32 @@ def test_save_error_is_shown_and_buttons_come_back(window, dialogs, monkeypatch)
     assert dialogs[-1][0] == "showerror" and "share unavailable" in dialogs[-1][1]
     assert str(window._validate_btn["state"]) == "normal"
     assert window.top.winfo_exists()
+
+
+def test_redo_button_only_on_dixon_blocks(root, runs, tmp_path, dialogs):
+    window = _open(root, tmp_path, on_redo=lambda *args: None)
+    assert _block(window, "thighs", "dixon3pt").redo_btn is not None
+    assert _block(window, "thighs", "t2map_3exp").redo_btn is None
+
+
+def test_no_redo_button_without_on_redo(window):
+    assert _block(window, "thighs", "dixon3pt").redo_btn is None
+
+
+def test_redo_asks_the_side_then_closes_and_hands_over(root, runs, tmp_path, dialogs, monkeypatch):
+    asked = []
+    window = _open(root, tmp_path, on_redo=lambda *args: asked.append(args))
+    monkeypatch.setattr(qrw, "ask_swap_side", lambda parent, title: "swap-left")
+    dialogs.answer = True
+    _block(window, "thighs", "dixon3pt").redo_btn.invoke()
+    [(job_id, action, title)] = asked
+    assert (job_id, action) == (f"{EXAM}-20261126-090000-aaaa", "swap-left")
+    assert not window.top.winfo_exists()
+
+
+def test_redo_cancelled_keeps_the_window(root, runs, tmp_path, dialogs, monkeypatch):
+    asked = []
+    window = _open(root, tmp_path, on_redo=lambda *args: asked.append(args))
+    monkeypatch.setattr(qrw, "ask_swap_side", lambda parent, title: None)
+    _block(window, "thighs", "dixon3pt").redo_btn.invoke()
+    assert asked == [] and window.top.winfo_exists()
