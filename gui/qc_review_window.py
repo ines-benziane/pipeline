@@ -61,15 +61,19 @@ DEFAULT_MUSCLES = {
 }
 BACKGROUND = "background"   # the "other" of an error between a muscle and what is not muscle
 
-MAP_CHOICES = [(MapDecision.COMPLETE, "Complet"), (MapDecision.LEFT_ONLY, "Gauche seul"),
-               (MapDecision.RIGHT_ONLY, "Droit seul"), (MapDecision.REJECTED, "Non")]
+# sides are the patient's; the overview is a radiological view: the patient's right is on the left of the image
+MAP_CHOICES = [(MapDecision.COMPLETE, "Complet"),
+               (MapDecision.LEFT_ONLY, "Gauche du patient seule\n(à droite de l'image)"),
+               (MapDecision.RIGHT_ONLY, "Droite du patient seule\n(à gauche de l'image)"),
+               (MapDecision.REJECTED, "Non")]
 SEG_CHOICES = [(SegmentationDecision.ACCEPTED, "Acceptée"), (SegmentationDecision.REJECTED, "Rejetée")]
 SIDE_CHOICES = [(Side.LEFT, "gauche"), (Side.RIGHT, "droite"), (Side.BOTH, "les deux")]
 MAP_REASONS = ["", "Inversion eau/graisse", "Échec de la séparation sur une zone", "Artefact de mouvement",
                "Champ de vue incomplet", "Série manquante ou inexploitable"]
 SWAP_REASON = "Inversion eau/graisse"
-SWAP_HINT = ("Le swap se corrige : valide ce QC, puis dans la section de ce bloc choisis Correction = "
-             "Corriger swap (le côté concerné), relance le Run et refais le QC de ce bloc.")
+SWAP_HINT = ("Le swap se corrige : valide ce QC, puis dans la section de ce bloc choisis Correction = Swap, "
+             "du côté du patient où il est. Attention, l'aperçu est en vue radiologique : la droite du patient est "
+             "à gauche de l'image. Relance le Run, puis refais le QC de ce bloc.")
 SEG_REASONS = ["", "Trop d'erreurs", "Segment mal identifié", "Autre"]
 MENTIONS = {Mention.NOT_CHECKED: "non contrôlée", Mention.MAP_UNUSABLE: "cartographie non exploitable",
             Mention.SEGMENTATION_TO_REDO: "segmentation à refaire",

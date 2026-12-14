@@ -48,7 +48,7 @@ class MainApp():
         style.configure("Error.TLabelframe", background=BG, bordercolor="#c0392b")
         style.configure("Error.TLabelframe.Label", foreground="#c0392b", font=("Helvetica", 12, "bold"))
         self.root.title("MuReport")
-        fit_to_screen(self.root, 1500, 1000)
+        fit_to_screen(self.root, 1900, 1000)
         self.root.resizable(True, True)
         self.sections = []
         self._prior_running = False   # True while door 2 computes a prior exam (its outcome goes to the bottom status)

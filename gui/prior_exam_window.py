@@ -19,7 +19,7 @@ from runner.application.prior_exam_checking import check_prior_exam
 from runner.domain.blocks import BIOMARKERS
 from runner.domain.prior_exam import BlockSeries, BlockState, PriorExamChoice, SeriesProblem
 from runner.parsing import parse_series
-from widgets import BusyLine, bring_back, in_background
+from widgets import BusyLine, ScrollFrame, bring_back, fit_to_screen, in_background
 
 PRIMARY = "#2c3e50"   # same colours as the other windows
 BG = "#f5f6f8"
@@ -127,11 +127,15 @@ class PriorExamWindow:
         actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
         tk.Button(actions, text="Enregistrer le choix", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
                   font=("Helvetica", 11, "bold"), command=self._save).pack(side=tk.RIGHT)
-        tk.Label(actions, text="Un seul examen antérieur : c'est lui que le rapport compare. Un bloc déjà calculé "
+        tk.Label(actions, text="Choisis l'examen à comparer (un seul possible). Un bloc déjà calculé "
                  "n'est jamais recalculé.", bg=BG, fg=GREY).pack(side=tk.LEFT)
 
-        body = tk.Frame(self.top, bg=BG, padx=12, pady=10)
+        # exams, blocks and series can be many: they scroll, the button above stays visible
+        scroll = ScrollFrame(self.top, BG)
+        scroll.outer.pack(fill=tk.BOTH, expand=True)
+        body = tk.Frame(scroll.inner, bg=BG, padx=12, pady=10)
         body.pack(fill=tk.BOTH, expand=True)
+        fit_to_screen(self.top, 1000, 850)
         tk.Label(body, text="Examens antérieurs du patient (PACS)", bg=BG, fg=PRIMARY, anchor="w").pack(fill=tk.X)
         self.searching = BusyLine(body, BG, ORANGE)
         self.searching.frame.pack(fill=tk.X)

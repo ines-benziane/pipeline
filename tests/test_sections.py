@@ -41,9 +41,10 @@ def test_a_given_source_directory_is_passed_on(root):
     assert _filled(root, "/data/CL0TEST").to_kwargs()["source_dir"] == "/data/CL0TEST"
 
 
-@pytest.mark.parametrize("shown, action", [("Aucune", None), ("Corriger swap : droite", "swap-right"),
-                                            ("Corriger swap : gauche", "swap-left"),
-                                            ("Corriger swap : les deux", "global-swap")])
+@pytest.mark.parametrize("shown, action", [("Aucune", None),
+                                            ("Swap : droite du patient (gauche image)", "swap-right"),
+                                            ("Swap : gauche du patient (droite image)", "swap-left"),
+                                            ("Swap : les deux côtés", "global-swap")])
 def test_the_correction_read_by_the_user_becomes_the_method_action(root, shown, action):
     section = _filled(root)
     section.action_entry.set(shown)

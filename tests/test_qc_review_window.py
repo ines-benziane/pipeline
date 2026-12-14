@@ -250,4 +250,4 @@ def test_a_water_fat_swap_says_how_to_correct_it(window):
 
     block.map_reason.set("Inversion eau/graisse")
 
-    assert "Corriger swap" in block._swap_hint.cget("text")
+    assert "la droite du patient est à gauche de l'image" in block._swap_hint.cget("text")

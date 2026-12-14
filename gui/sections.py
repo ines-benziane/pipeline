@@ -9,8 +9,11 @@ from widgets import in_background, make_shadow_button
 
 NO_CORRECTION = "Aucune"
 # what the user reads -> the action of the method (dixon3pt: swap of water and fat, side of the patient)
-CORRECTIONS = {NO_CORRECTION: None, "Corriger swap : droite": "swap-right", "Corriger swap : gauche": "swap-left",
-               "Corriger swap : les deux": "global-swap"}
+# sides are the patient's: on the radiological overview, the patient's right is on the left of the image
+SWAP_RIGHT = "Swap : droite du patient (gauche image)"
+SWAP_LEFT = "Swap : gauche du patient (droite image)"
+SWAP_BOTH = "Swap : les deux côtés"
+CORRECTIONS = {NO_CORRECTION: None, SWAP_RIGHT: "swap-right", SWAP_LEFT: "swap-left", SWAP_BOTH: "global-swap"}
 
 class SectionForm:
     def __init__(self, parent, on_delete=None, default_name="Section", catalog=None):
@@ -294,7 +297,7 @@ class SectionForm:
         self.seg_series_entry = add_entry(2, "Segmentation series",
                                           button=("Choisir", lambda e: self.pick_series(e, "Segmentation series")))
         self.action_entry = add_entry(2, "Correction (Dixon)", list(CORRECTIONS))
-        self.action_entry.config(state="readonly")
+        self.action_entry.config(state="readonly", width=36)
         self.action_entry.set(NO_CORRECTION)
         self.debug_var = add_checkbox(2, "Debug")
         self.open_qc_var = add_checkbox(2, "Open QC folder")
