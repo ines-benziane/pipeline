@@ -118,16 +118,16 @@ class ReportSession:
                 return f"Antérieur {choice.prior_id}, {segment} {method} : {type(exc).__name__}: {exc}"
         return None
 
-    def generate_report(self, exam_id, report_dir):
-        """Kick off _generate_report_sync in a background thread."""
-        threading.Thread(target=self._generate_report_sync, args=(exam_id, report_dir), daemon=True).start()
+    def generate_report(self, exam_id, report_dir, lang="fr"):
+        """Kick off _generate_report_sync in a background thread. lang: "fr" or "en"."""
+        threading.Thread(target=self._generate_report_sync, args=(exam_id, report_dir, lang), daemon=True).start()
 
-    def _generate_report_sync(self, exam_id, report_dir):
+    def _generate_report_sync(self, exam_id, report_dir, lang="fr"):
         # the report's blocks come from the files only (results + their QC), like `pipeline report`
         try:
             choice = FileReportChoiceStore().load(exam_id)      # what the user left out (report window)
             pdf_path = MedicalReportGenerator().generate(
-                report_exam_ids(exam_id, self.prior_store), RESULT_DIR, report_dir, lang="en", config=None,
+                report_exam_ids(exam_id, self.prior_store), RESULT_DIR, report_dir, lang=lang, config=None,
                 left_out_blocks=choice.left_out_blocks if choice else (),
                 left_out_notes=choice.left_out_notes if choice else (),
             )

@@ -155,6 +155,10 @@ class MainApp():
             report_frame, text="Browse", command=self._browse_report_dir,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT)
+        tk.Label(report_frame, text="Language", bg=BG).pack(side=tk.LEFT, padx=(12, 0))
+        self._report_lang = ttk.Combobox(report_frame, values=["fr", "en"], width=4, state="readonly")
+        self._report_lang.set("fr")     # French by default, English on demand
+        self._report_lang.pack(side=tk.LEFT, padx=(6, 0))
         # review of the exam typed above: on a row of its own, always visible whatever the window width
         review_frame = tk.Frame(self.footer, bg=BG)
         review_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
@@ -376,7 +380,7 @@ class MainApp():
         self._add_section_btn.config(state="disabled")
         self._set_review_status("")
         self._review_busy.show("Generating the report, please wait (do not close MuReport)...")
-        self.session.generate_report(exam_id, report_dir)
+        self.session.generate_report(exam_id, report_dir, self._report_lang.get())
 
     def _finish_report(self, error, pdf_path):
         """Runs back on the main thread: stop progress, re-enable buttons, report the outcome."""
