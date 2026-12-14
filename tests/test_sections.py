@@ -50,3 +50,16 @@ def test_the_correction_read_by_the_user_becomes_the_method_action(root, shown, 
     section.action_entry.set(shown)
 
     assert section.to_kwargs()["action"] == action
+
+
+def test_clear_empties_the_section_and_keeps_it(root):
+    section = _filled(root)
+    section.action_entry.set("Swap : les deux côtés")
+    section.series_uids = {18: "1.2.s18"}
+
+    section.clear()
+
+    assert section.exam_id() == "" and section.series_entry.get() == "" and section.output_dir_entry.get() == ""
+    assert section.get_value(section.acquisition_id_entry) == "" and section.get_value(section.source_dir_entry) == ""
+    assert section.action_entry.get() == "Aucune" and section.qc_mode_entry.get() == "global"
+    assert section.series_uids == {} and section.wrapper.winfo_exists()
