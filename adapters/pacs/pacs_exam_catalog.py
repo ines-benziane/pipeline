@@ -7,20 +7,58 @@
 #      2. C-FIND STUDY sur patient_name=ce nom brut → toutes les études de ce nom
 #      3. garder celles qui ont la même date de naissance, sauf l'examen lui-même
 #      4. un ExamSummary par identifiant d'examen (un examen peut être stocké en plusieurs études)
-#   find_exams, show_series           → NotImplementedError pour l'instant (obligatoires car abstraites)
+#   find_exams                        → par début d'Exam ID (CL2WH*), ou nom + date de l'examen
+#   show_series                       → les séries d'un examen
 
 from dicom.config.server_config import TelemisConfig
 from dicom.services.find import Find
 from dicom.services.search_criteria import SearchCriteria
 from runner.ports.exam_catalog import AmbiguousExamError, ExamCatalog, ExamNotFoundError, ExamSummary, SeriesSummary
 
+MIN_ID_START = 5     # start of an exam ID searched: at least the protocol prefix and the initials ("CL2WH")
+
 
 class PacsExamCatalog(ExamCatalog):
     def __init__(self, finder=None):
         self.finder = finder or Find(TelemisConfig)
 
-    def find_exams(self, patient_name):
-        raise NotImplementedError("find_exams: not implemented yet for the PACS")
+    def find_exams(self, patient_name=None, birth_date=None, exam_date=None, exam_id_start=None):
+        """The exams found by the start of their exam ID ("CL2WH" -> CL2WH*), or by the patient's name AND the
+        exam's date; the other date (optional) narrows down. Dates "YYYY-MM-DD". One summary per exam, most recent first.
+        The name never goes further than the answer (no log, no error message)."""
+        birth = (birth_date or "").replace("-", "")
+        date = (exam_date or "").replace("-", "")
+        if exam_id_start:
+            start = exam_id_start.strip().upper()
+            if len(start) < MIN_ID_START:     # "CL2" alone would bring back the whole protocol
+                raise ValueError(f"at least {MIN_ID_START} characters of the exam ID are needed")
+            criteria = SearchCriteria(level="STUDY", patient_id=start + "*", study_date=date or None)
+        else:
+            words = (patient_name or "").split()
+            # an empty name matches EVERY patient; a name alone, every exam of every homonym: the exam's date too
+            if not words or not date:
+                raise ValueError("the name and the exam's date are both needed")
+            # "le goff anne" -> LE*GOFF*ANNE*: matches "LE GOFF^ANNE" whatever separates the words on the PACS
+            criteria = SearchCriteria(level="STUDY", patient_name="*".join(words).upper() + "*",
+                                      study_date=date or None)
+
+        exams = {}
+        for ds in self.finder.search_data(criteria):
+            # the birth date is not sent to the PACS by dicom's Find: checked here, on each answer
+            if birth and str(ds.get("PatientBirthDate", "")).strip() != birth:
+                continue
+            if date and str(ds.get("StudyDate", "")) != date:
+                continue
+            exam_id = str(ds.PatientID)
+            if exam_id not in exams:      # one exam can be stored as several studies
+                exams[exam_id] = ExamSummary(
+                    exam_id=exam_id,
+                    patient_name=str(ds.get("PatientName", "")).replace("^", " ").strip(),
+                    exam_date=_iso_date(str(ds.get("StudyDate", ""))),
+                    description=str(ds.get("StudyDescription", "")),
+                    birth_date=_iso_date(str(ds.get("PatientBirthDate", "")).strip()),
+                )
+        return sorted(exams.values(), key=lambda exam: exam.exam_date, reverse=True)
 
     def show_series(self, exam_id):
         """The series of the exam (number and description), by number. Objects without a number (structured

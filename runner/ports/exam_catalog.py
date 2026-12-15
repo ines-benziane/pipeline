@@ -32,6 +32,7 @@ class ExamSummary():
     patient_name : str
     exam_date : str
     description : str
+    birth_date : str = ""      # "YYYY-MM-DD"; shown to tell homonyms apart, never written in a file
 
 
 @dataclass
@@ -48,9 +49,9 @@ class SeriesSummary():
 
 class ExamCatalog(ABC):
     @abstractmethod
-    def find_exams(self, patient_name) -> list[ExamSummary]:
-        """Takes a patient's name. Returns a list of exams
-        """
+    def find_exams(self, patient_name=None, birth_date=None, exam_date=None, exam_id_start=None) -> list[ExamSummary]:
+        """The exams found by the start of their exam ID, or by the patient's name and the exam's date;
+        birth_date narrows down. Dates "YYYY-MM-DD". Most recent first."""
         ...
     @abstractmethod
     def find_related_exams(self, exam_id) -> list[ExamSummary]:

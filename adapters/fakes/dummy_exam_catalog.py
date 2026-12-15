@@ -1,7 +1,7 @@
 from runner.ports.exam_catalog import ExamCatalog, ExamSummary, SeriesSummary
 
 class DummyExamCatalog(ExamCatalog) :
-    def find_exams(self, patient_name):
+    def find_exams(self, patient_name=None, birth_date=None, exam_date=None, exam_id_start=None):
         return [
             ExamSummary(
                 exam_id="EXAM001",
