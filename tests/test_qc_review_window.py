@@ -353,3 +353,68 @@ def test_error_sizes_are_recalled_next_to_the_counts(window):
         if isinstance(widget, tk.Label):
             texts.append(widget["text"])
     assert {"large (> 20 mm)", "medium (10 à 20 mm)", "small (< 10 mm)"} <= set(texts)
+
+
+def test_a_large_error_chooses_rejected_with_its_reason(window):
+    block = _block(window, "thighs", "dixon3pt")
+    block.counts["large"].set("1")
+    assert block.seg_decision.get() == SegmentationDecision.REJECTED.value
+    assert block.seg_reason.get() == qrw.LARGE_ERROR
+
+
+def test_too_many_medium_errors_choose_their_own_reason(window):
+    block = _block(window, "thighs", "dixon3pt")
+    block.counts["medium"].set("9")
+    assert (block.seg_decision.get(), block.seg_reason.get()) == (SegmentationDecision.REJECTED.value, qrw.TOO_MANY_ERRORS)
+
+
+def test_back_to_a_good_grade_undoes_what_the_grade_chose(window):
+    block = _block(window, "thighs", "dixon3pt")
+    block.counts["large"].set("1")
+    block.counts["large"].set("0")
+    assert (block.seg_decision.get(), block.seg_reason.get()) == ("", "")
+
+
+def test_a_reason_chosen_by_the_user_is_kept(window):
+    block = _block(window, "thighs", "dixon3pt")
+    block.seg_decision.set(SegmentationDecision.REJECTED.value)
+    block.seg_reason.set("Segment mal identifié")
+    block.counts["large"].set("1")
+    block.counts["large"].set("0")
+    assert block.seg_reason.get() == "Segment mal identifié"
+
+
+def test_copy_button_names_the_other_block(window):
+    assert _block(window, "thighs", "dixon3pt").copy_btn["text"] == "Copier le QC du T2"
+    assert _block(window, "thighs", "t2map_3exp").copy_btn["text"] == "Copier le QC du FF"
+
+
+def test_itksnap_is_not_opened_twice_for_a_block(window, dialogs, monkeypatch):
+    launched = []
+
+    class Running:
+        def poll(self):
+            return None
+    monkeypatch.setattr(qrw.subprocess, "Popen", lambda command: launched.append(command) or Running())
+    block = _block(window, "thighs", "dixon3pt")
+    block.qc_dir = Path(".")
+    monkeypatch.setattr(qrw, "QC_FILES", {"dixon3pt": ("map.mha", "roi.mha"), "t2map_3exp": ("map.mha", "roi.mha")})
+    block._open_itksnap()
+    block._open_itksnap()
+    assert len(launched) == 1 and dialogs[-1][0] == "showinfo"
+
+
+def test_overview_is_opened_once_then_brought_back(root, window, monkeypatch):
+    opened, brought = [], []
+
+    class Viewer:
+        def __init__(self, parent, path, title):
+            self.top = tk.Toplevel(parent)
+            opened.append(self)
+    monkeypatch.setattr(qrw, "OverviewViewer", Viewer)
+    monkeypatch.setattr(qrw, "bring_back", lambda top: brought.append(top))
+    block = _block(window, "thighs", "dixon3pt")
+    monkeypatch.setattr(block, "_overview_path", lambda: Path("overview.png"))
+    block._show_overview()
+    block._show_overview()
+    assert len(opened) == 1 and brought == [opened[0].top]

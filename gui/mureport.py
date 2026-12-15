@@ -223,7 +223,7 @@ class MainApp():
                        on_validated=lambda exam_id: self._on_generate_report(after_qc=True), on_redo=self._redo_block)
 
     def _redo_block(self, job_id, action, title):
-        """'Refaire avec un swap' in the QC: the block's finished run is computed again with the correction
+        """'Corriger un swap' in the QC: the block's finished run is computed again with the correction
         (redo_from_qc, in the background). The QC of the new run is done by reopening Contrôle qualité."""
         for button in (self._run_btn, self._add_section_btn, self._report_btn):
             button.config(state="disabled")
@@ -236,11 +236,11 @@ class MainApp():
                 button.config(state="normal")
             if error is not None:
                 self._set_review_status("Erreur, voir le message")
-                messagebox.showerror("Refaire avec un swap", f"{title} :\n{type(error).__name__}: {error}",
+                messagebox.showerror("Corriger un swap", f"{title} :\n{type(error).__name__}: {error}",
                                      parent=self.root)
                 return
             self._set_review_status(f"{title} recalculé : contrôle-le dans Contrôle qualité.")
-            messagebox.showinfo("Refaire avec un swap", f"{title} est recalculé.\nClique Contrôle qualité pour "
+            messagebox.showinfo("Corriger un swap", f"{title} est recalculé.\nClique Contrôle qualité pour "
                                 "contrôler le nouveau run.", parent=self.root)
 
         in_background(self.root, lambda: redo_from_qc(job_id, action, image_source_for, FileJobStore()), done)

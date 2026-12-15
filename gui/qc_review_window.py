@@ -73,7 +73,9 @@ SWAP_REASON = "Inversion eau/graisse"
 SWAP_HINT = ("Le swap se corrige : valide ce QC, puis dans la section de ce bloc choisis Correction = Swap, "
              "du côté du patient où il est. Attention, l'aperçu est en vue radiologique : la droite du patient est "
              "à gauche de l'image. Relance le Run, puis refais le QC de ce bloc.")
-SEG_REASONS = ["", "Trop d'erreurs", "Segment mal identifié", "Autre"]
+LARGE_ERROR = "Au moins une erreur large"
+TOO_MANY_ERRORS = "Trop d'erreurs"
+SEG_REASONS = ["", LARGE_ERROR, TOO_MANY_ERRORS, "Segment mal identifié", "Autre"]
 MENTIONS = {Mention.NOT_CHECKED: "non contrôlée", Mention.MAP_UNUSABLE: "cartographie non exploitable",
             Mention.SEGMENTATION_TO_REDO: "segmentation à refaire",
             Mention.SIDE_REMOVED: "un seul côté exploitable (section entière retirée pour l'instant)"}
@@ -186,7 +188,7 @@ class BlockForm:
 
     def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label="", on_redo=None):
         """exam_id: the exam of this block (the window's exam, or its prior exam: then `label` says so).
-        on_redo(block): 'Refaire avec un swap' clicked (Dixon blocks only; None: no button)."""
+        on_redo(block): 'Corriger un swap' clicked (Dixon blocks only; None: no button)."""
         self.exam_id, self.segment, self.method, self.job = exam_id, segment, method, job
         self.title = label + _block_title(segment, method)
         self.qc_id = _new_qc_id(exam_id)
@@ -194,6 +196,10 @@ class BlockForm:
         self.errors = []   # MuscleError, in the order entered
         self._on_change = on_change
         self._ready = False   # no change notification while the widgets are being built
+        self._adjusting = False      # True while _changed sets the decision itself
+        self._auto_reason = None     # the reason a poor grade chose itself (None: the user's, or none)
+        self._overview = None        # the overview window of this block, once opened
+        self._itksnap = None         # the ITK-SNAP process of this block, once launched
 
         self.qc_dir = Path(job.qc_dir) if job.qc_dir else None
         self.frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QC.TLabelframe")
@@ -213,17 +219,20 @@ class BlockForm:
         top.grid(row=0, column=0, columnspan=6, sticky="we", pady=(0, 2))
         self.redo_btn = None
         if on_redo is not None and self.method == "dixon3pt":   # a swap is a Dixon fault (T2 uses the raw echoes)
-            self.redo_btn = tk.Button(top, text="Refaire avec un swap...", bg=BUTTON, fg=PRIMARY, relief="flat",
+            self.redo_btn = tk.Button(top, text="Corriger un swap", bg=BUTTON, fg=PRIMARY, relief="flat",
                                       padx=8, command=lambda: on_redo(self))
             self.redo_btn.pack(side=tk.RIGHT, padx=6)
+        # the FF and T2 blocks of a segment share the segmentation: its QC entries can be taken from the other one
+        other = "T2" if self.method == "dixon3pt" else "FF"
+        self.copy_btn = tk.Button(top, text=f"Copier le QC du {other}", bg=BUTTON, fg=PRIMARY, relief="flat", padx=8,
+                                  command=lambda: on_copy(self))
+        self.copy_btn.pack(side=tk.RIGHT, padx=6)
         tk.Label(top, text=f"run {self.job.job_id}", bg=BG, fg=GREY).pack(side=tk.LEFT, padx=6)
         if not self._can_open_itksnap():
             tk.Label(top, text="segmentation absente du dossier de QC (run lancé sans mode QC) : ITK-SNAP indisponible",
                      bg=BG, fg=RED).pack(side=tk.LEFT, padx=6)
         self._note = tk.Label(top, text="", bg=BG, fg=ORANGE, font=("Helvetica", 9, "italic"))
         self._note.pack(side=tk.LEFT, padx=6)
-        tk.Button(top, text="Copier depuis l'autre bloc", bg=BUTTON, fg=PRIMARY, relief="flat", padx=8,
-                  command=lambda: on_copy(self)).pack(side=tk.RIGHT, padx=6)
 
     def _build_header(self):
         for col, width in enumerate(COLUMNS_PT):
@@ -384,18 +393,32 @@ class BlockForm:
         return ErrorCounts(**{size: int(var.get() or 0) for size, var in self.counts.items()})
 
     def _changed(self):
-        """Show the grade computed by the core; a poor grade forces 'Rejetée' (design doc §6.2)."""
-        if not self._ready:
+        """Show the grade computed by the core; a poor grade (check_complete refuses it accepted) chooses 'Rejetée'
+        and the reason that goes with it. If the counts come back to a better grade, what was chosen that way is
+        undone (never what the user chose)."""
+        if not self._ready or self._adjusting:
             return
-        note = grade(self._error_counts(), GRADE_RULES)
+        counts = self._error_counts()
+        note = grade(counts, GRADE_RULES)
         self._grade_label.config(text=f"Note : {note.value.upper()}", fg=GRADE_COLORS[note])
         accepted = self._seg_buttons[SegmentationDecision.ACCEPTED]
-        if note is Grade.POOR:
-            accepted.state(["disabled"])
-            if self.seg_decision.get() == SegmentationDecision.ACCEPTED.value:
+        self._adjusting = True     # the .set() below would call _changed again
+        try:
+            if note is Grade.POOR:
+                accepted.state(["disabled"])
                 self.seg_decision.set(SegmentationDecision.REJECTED.value)
-        else:
-            accepted.state(["!disabled"])
+                reason = LARGE_ERROR if counts.large > 0 else TOO_MANY_ERRORS
+                if self.seg_reason.get() in ("", self._auto_reason):     # never over a reason the user chose
+                    self.seg_reason.set(reason)
+                    self._auto_reason = reason
+            else:
+                accepted.state(["!disabled"])
+                if self._auto_reason and self.seg_reason.get() == self._auto_reason:
+                    self.seg_decision.set("")
+                    self.seg_reason.set("")
+                self._auto_reason = None
+        finally:
+            self._adjusting = False
         self._on_change()
 
     def touched(self):
@@ -452,15 +475,23 @@ class BlockForm:
         return self.qc_dir is not None and all((self.qc_dir / name).exists() for name in QC_FILES[self.method])
 
     def _show_overview(self):
-        OverviewViewer(self.frame, self._overview_path(), f"Aperçu : {self.title}, run {self.job.job_id}")
+        """One overview window per block: clicked again, the open one comes back to the front."""
+        if self._overview is not None and self._overview.top.winfo_exists():
+            bring_back(self._overview.top)
+            return
+        self._overview = OverviewViewer(self.frame, self._overview_path(), f"Aperçu : {self.title}, run {self.job.job_id}")
 
     def _open_itksnap(self):
         """ITK-SNAP in the background (the QC window stays usable): map of the block, its segmentation, the labels."""
         image, roi = (self.qc_dir / name for name in QC_FILES[self.method])
         labels = self.qc_dir / "labels.txt"
         command = [ITKSNAP, "-g", str(image), "-s", str(roi)] + (["-l", str(labels)] if labels.exists() else [])
+        if self._itksnap is not None and self._itksnap.poll() is None:     # still running: no second ITK-SNAP
+            messagebox.showinfo("ITK-SNAP", f"ITK-SNAP est déjà ouvert pour {self.title}.\n"
+                                "Il est peut-être caché derrière une autre fenêtre.", parent=self.frame)
+            return
         try:
-            subprocess.Popen(command)
+            self._itksnap = subprocess.Popen(command)
         except OSError as error:
             messagebox.showerror("ITK-SNAP", f"Impossible de lancer ITK-SNAP ({ITKSNAP}) :\n{error}\n\n"
                                  "Chemin réglable avec la variable d'environnement MUREPORT_ITKSNAP.", parent=self.frame)
@@ -607,7 +638,7 @@ class QCReviewWindow:
                     label.config(text=f"{name} : section retirée, {MENTIONS[plan.mention]}{reason}", fg=RED)
 
     def _copy_into(self, target):
-        """'Copier depuis...': entries of the other block of the same segment, through copy_entries."""
+        """'Copier le QC du FF/T2': entries of the other block of the same segment, through copy_entries."""
         sources = [b for b in self.blocks if b is not target and b.segment == target.segment
                    and b.exam_id == target.exam_id]
         if not sources:
@@ -620,12 +651,12 @@ class QCReviewWindow:
         self._refresh_summary()
 
     def _redo(self, block):
-        """'Refaire avec un swap': which side, then confirm; the window closes and the main window computes."""
+        """'Corriger un swap': which side, then confirm; the window closes and the main window computes."""
         action = ask_swap_side(self.top, block.title)
         if action is None:
             return
         if not messagebox.askyesno(
-                "Refaire avec un swap",
+                "Corriger un swap",
                 f"{block.title} sera recalculé avec la correction choisie, dans un nouveau run "
                 f"(l'ancien est gardé).\n\nCette fenêtre va se fermer : ce qui n'est pas enregistré sera perdu "
                 f"(bouton Enregistrer d'abord si besoin).\nQuand le calcul est fini, rouvre le Contrôle qualité "
@@ -716,7 +747,7 @@ SWAP_SIDES = [   # (button text, Dixon action); the patient's side, as in the se
 def ask_swap_side(parent, title):
     """Small window: on which side of the patient is the swap? Returns the Dixon action, or None (closed)."""
     dialog = tk.Toplevel(parent, bg=BG)
-    dialog.title("Refaire avec un swap")
+    dialog.title("Corriger un swap")
     dialog.transient(parent)
     chosen = {}
     tk.Label(dialog, text=f"{title}\nOù est le swap ? (l'aperçu est en vue radiologique : la droite du patient "
