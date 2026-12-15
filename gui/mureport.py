@@ -17,7 +17,7 @@ from qc_review_window import open_qc_review
 from doctor_note_window import open_doctor_note_window
 from prior_exam_window import open_prior_exam_window
 from report_plan_window import open_report_plan_window
-from exam_search_window import open_exam_search
+from exam_search_window import complete_exam_id, open_exam_search
 from adapters.storage.file_job_store import FileJobStore
 from adapters.storage.file_qc_review_store import FileQCReviewStore
 from runner.application.prior_exam_checking import current_series_from_runs
@@ -156,6 +156,9 @@ class MainApp():
             report_frame, text="Rechercher", command=self._search_review_exam,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT, padx=(0, 12))
+        # only the start of the Exam ID typed ("CL2WH"): completed from the PACS when the field is left
+        for event in ("<FocusOut>", "<Return>"):
+            self._exam_id_entry.bind(event, lambda event: self._complete_review_exam_id(), add="+")
         tk.Label(report_frame, text="Dossier du rapport", bg=BG).pack(side=tk.LEFT)
         self._report_dir_entry = tk.Entry(report_frame, width=40)
         self._report_dir_entry.pack(side=tk.LEFT, padx=(6, 4))
@@ -235,6 +238,10 @@ class MainApp():
             exam_id = self.session.shared_exam_id(self.sections) or ""
             self._exam_id_entry.insert(0, exam_id)
         return exam_id
+
+    def _complete_review_exam_id(self):
+        from adapters.pacs.pacs_exam_catalog import PacsExamCatalog
+        complete_exam_id(self.root, "review", self._exam_id_entry, PacsExamCatalog(), self._set_review_status)
 
     def _search_review_exam(self):
         """Exam ID of the bottom part not known in full: search the PACS; the line used fills the field."""

@@ -1,10 +1,13 @@
-"""Search window: find an exam on the PACS when its Exam ID is not known in full.
+"""Find an exam on the PACS when its Exam ID is not known in full.
 
-Either the start of the Exam ID ("CL2WH": the date that follows can be left out), or the patient's name AND the
-exam's date; the birth date (optional) narrows down. The technicien picks a line: its Exam ID fills the field the window
-was opened from, and everything goes on with the Exam ID as before.
+- Only the start typed in an Exam ID field ("CL2WH", the date left out): complete_exam_id searches in the background
+  when the field is left; one exam found fills the field, several open the list to choose from.
+- Not even that: the search window ("Rechercher"), by the patient's name AND the exam's date; the birth date
+  (optional) narrows down.
+The technicien picks a line: its Exam ID fills the field, and everything goes on with the Exam ID as before.
 The name and the birth date are typed and shown in this window only: never written in a file, a log or a message."""
 
+import re
 import tkinter as tk
 from datetime import date
 from tkinter import font as tkfont, ttk
@@ -37,6 +40,45 @@ def french_date(iso):
     """"1985-03-12" -> "12/03/1985"."""
     parts = iso.split("-")
     return "/".join(reversed(parts)) if len(parts) == 3 else iso
+
+
+def looks_partial(text):
+    """True for the start of an Exam ID ("CL2WH", "CL2WH26"): a full one ends with the 6 digits of its date."""
+    text = text.strip()
+    return len(text) >= MIN_ID_START and not re.search(r"\d{6}$", text)
+
+
+def complete_exam_id(parent, key, entry, catalog, say, on_completed=None):
+    """If the field holds only the start of an Exam ID, search the PACS in the background: one exam fills the field,
+    several open the list (window `key`) to choose from, none is said. say(text): message next to the field.
+    on_completed(): once the field holds the full Exam ID. Returns True if a search was started."""
+    typed = entry.get().strip()
+    if not looks_partial(typed):
+        return False
+
+    def fill(exam_id):
+        entry.delete(0, tk.END)
+        entry.insert(0, exam_id)
+        if on_completed is not None:
+            on_completed()
+
+    def done(exams, error):
+        if entry.get().strip() != typed:      # typed again meanwhile: this answer is out of date
+            return
+        if error is not None:
+            say(f"Recherche de l'Exam ID au PACS impossible ({type(error).__name__}).")
+        elif not exams:
+            say(f"Aucun examen ne commence par {typed.upper()} (ou PACS injoignable).")
+        elif len(exams) == 1:
+            say(f"Exam ID complété : {exams[0].exam_id} ({french_date(exams[0].exam_date)}).")
+            fill(exams[0].exam_id)
+        else:
+            say(f"{len(exams)} examens commencent par {typed.upper()} : choisir dans la liste.")
+            open_exam_search(parent, key, catalog, fill).show_found(typed.upper(), exams)
+
+    say(f"Recherche des examens qui commencent par {typed.upper()}...")
+    in_background(parent, lambda: catalog.find_exams(exam_id_start=typed), done)
+    return True
 
 
 def open_exam_search(parent, key, catalog, on_chosen):
@@ -74,15 +116,14 @@ class ExamSearch:
         form.pack(fill=tk.X, padx=12, pady=(10, 4))
         self.name_entry = self._field(form, 0, "Nom du patient", "nom, ou nom prénom")
         self.date_entry = self._field(form, 1, "Date de l'examen", "JJ/MM/AAAA")
-        tk.Label(form, text="ou", bg=BG, fg=GREY, font=("Helvetica", 11, "italic")).grid(
-            row=2, column=0, sticky="w", pady=(6, 2))
-        self.id_entry = self._field(form, 3, "Début de l'Exam ID", "ex. CL2WH")
-        tk.Frame(form, bg=GREY, height=1).grid(row=4, column=0, columnspan=3, sticky="we", pady=6)
-        self.birth_entry = self._field(form, 5, "Date de naissance", "facultative")
+        self.birth_entry = self._field(form, 2, "Date de naissance", "facultative")
         self.search_button = tk.Button(form, text="Rechercher", bg=PRIMARY, fg="white", relief="flat", padx=14,
                                        command=self.search)
-        self.search_button.grid(row=6, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
-        for entry in (self.name_entry, self.birth_entry, self.id_entry, self.date_entry):
+        self.search_button.grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        tk.Label(form, text="Le début de l'Exam ID (ex. CL2WH) se tape directement dans le champ Exam ID.",
+                 bg=BG, fg=GREY, font=("Helvetica", 10, "italic")).grid(row=4, column=0, columnspan=3, sticky="w",
+                                                                         pady=(8, 0))
+        for entry in (self.name_entry, self.birth_entry, self.date_entry):
             entry.bind("<Return>", lambda event: self.search())
 
         self.message = tk.Label(self.top, text="", bg=BG, fg=ORANGE, anchor="w", justify="left")
@@ -119,7 +160,7 @@ class ExamSearch:
 
     def _criteria(self):
         """The search typed, or a message saying what is wrong (never with the name in it)."""
-        name, start = self.name_entry.get().strip(), self.id_entry.get().strip()
+        name = self.name_entry.get().strip()
         try:
             birth = parse_date(self.birth_entry.get())
         except ValueError:
@@ -128,12 +169,8 @@ class ExamSearch:
             exam_date = parse_date(self.date_entry.get())
         except ValueError:
             return None, "Date de l'examen : au format JJ/MM/AAAA."
-        if start:
-            if len(start) < MIN_ID_START:
-                return None, f"Début de l'Exam ID : au moins {MIN_ID_START} caractères (ex. CL2WH)."
-            return dict(exam_id_start=start, birth_date=birth, exam_date=exam_date), None
         if not name or not exam_date:
-            return None, "Remplir le nom et la date de l'examen, ou le début de l'Exam ID."
+            return None, "Remplir le nom et la date de l'examen."
         return dict(patient_name=name, birth_date=birth, exam_date=exam_date), None
 
     def search(self):
@@ -164,6 +201,12 @@ class ExamSearch:
                 exam.description))
         if len(exams) == 1:
             self.table.selection_set(exams[0].exam_id)
+
+    def show_found(self, start, exams):
+        """The exams found from the start of an Exam ID typed in the field, to choose from."""
+        self._say(f"Examens qui commencent par {start} : choisir la ligne.")
+        self.table.delete(*self.table.get_children())
+        self._show(exams, None)
 
     def _use(self):
         selected = self.table.selection()
