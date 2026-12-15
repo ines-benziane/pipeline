@@ -34,7 +34,7 @@ def series_problems(series, typed, chosen_uids):
         uids = {s.series_instance_uid for s in duplicated.get(n, [])}
         if uids and chosen_uids.get(n) not in uids:
             problems.append(f"Série {n} présente dans {len(uids)} études de cet examen : "
-                            "choisis la bonne avec le bouton Choisir.")
+                            "choisir la bonne avec le bouton Choisir.")
     return problems
 
 
@@ -94,7 +94,7 @@ class SeriesPicker:
         duplicated = duplicated_numbers(series)
         if duplicated:
             tk.Label(self.list, text="Les numéros en orange existent dans plusieurs études de cet examen : "
-                     "coche celle qui convient (l'heure d'acquisition les distingue).", bg=BG, fg=ORANGE,
+                     "cocher celle qui convient (l'heure d'acquisition les distingue).", bg=BG, fg=ORANGE,
                      anchor="w", justify="left", wraplength=620).pack(fill=tk.X, pady=(0, 6))
         for summary in series:
             number = int(summary.series_id)

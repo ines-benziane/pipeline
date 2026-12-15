@@ -228,7 +228,7 @@ class MainApp():
         for button in (self._run_btn, self._add_section_btn, self._report_btn):
             button.config(state="disabled")
         self._set_review_status("")
-        self._review_busy.show(f"{title} : nouveau calcul avec le swap, patiente (ne ferme pas MuReport)...")
+        self._review_busy.show(f"{title} : nouveau calcul avec le swap en cours, ne pas fermer MuReport...")
 
         def done(result, error):
             self._review_busy.hide()
@@ -239,8 +239,8 @@ class MainApp():
                 messagebox.showerror("Corriger un swap", f"{title} :\n{type(error).__name__}: {error}",
                                      parent=self.root)
                 return
-            self._set_review_status(f"{title} recalculé : contrôle-le dans Contrôle qualité.")
-            messagebox.showinfo("Corriger un swap", f"{title} est recalculé.\nClique Contrôle qualité pour "
+            self._set_review_status(f"{title} recalculé : à contrôler dans Contrôle qualité.")
+            messagebox.showinfo("Corriger un swap", f"{title} est recalculé.\nCliquer sur Contrôle qualité pour "
                                 "contrôler le nouveau run.", parent=self.root)
 
         in_background(self.root, lambda: redo_from_qc(job_id, action, image_source_for, FileJobStore()), done)
@@ -314,7 +314,7 @@ class MainApp():
         output_dir = self._report_dir_entry.get().strip() or self.sections[0].output_dir_entry.get().strip()
         if not output_dir:
             self._set_review_status("Champ manquant : Dossier du rapport (où vont les images de QC de l'antérieur)")
-            messagebox.showwarning("Antécédent", "Remplis Dossier du rapport, puis clique à nouveau Antécédent : "
+            messagebox.showwarning("Antécédent", "Remplir Dossier du rapport, puis cliquer à nouveau sur Antécédent : "
                                    "le choix est gardé.", parent=self.root)
             return
         self._prior_running = True
@@ -322,7 +322,7 @@ class MainApp():
         self._add_section_btn.config(state="disabled")
         self._report_btn.config(state="disabled")
         self._set_review_status("")
-        self._review_busy.show(f"Calcul de l'antérieur de {exam_id}, patiente (ne ferme pas MuReport)...")
+        self._review_busy.show(f"Calcul de l'antérieur de {exam_id} en cours, ne pas fermer MuReport...")
         self.session.run_prior_exam(exam_id, output_dir)
 
     def _on_manage(self):
@@ -349,7 +349,7 @@ class MainApp():
             messagebox.showerror("Erreur", error, parent=self.root)
         elif prior_only:
             self._report_btn.config(state="normal")
-            self._set_review_status("Antérieur calculé : contrôle-le dans Contrôle qualité, puis génère le rapport.")
+            self._set_review_status("Antérieur calculé : à contrôler dans Contrôle qualité, puis générer le rapport.")
         else:
             self._set_status("Toutes les sections sont terminées.")
             self._show_prior_lines()      # blocks of the prior exam computed by this Run: now "déjà calculé"
@@ -366,8 +366,8 @@ class MainApp():
         missing = [name for name, value in [("Exam ID", exam_id), ("Dossier du rapport", report_dir)] if not value]
         if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
             self._set_review_status("Champ manquant : " + ", ".join(missing))
-            saved = "\nLe QC que tu viens de valider est enregistré." if after_qc else ""
-            messagebox.showwarning("Rapport", "Remplis " + " et ".join(missing) + ", puis clique Générer le rapport."
+            saved = "\nLe QC qui vient d'être validé est enregistré." if after_qc else ""
+            messagebox.showwarning("Rapport", "Remplir " + " et ".join(missing) + ", puis cliquer sur Générer le rapport."
                                    + saved, parent=self.root)
             return
         open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir),
@@ -379,7 +379,7 @@ class MainApp():
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
         self._set_review_status("")
-        self._review_busy.show("Génération du rapport, patiente (ne ferme pas MuReport)...")
+        self._review_busy.show("Génération du rapport en cours, ne pas fermer MuReport...")
         self.session.generate_report(exam_id, report_dir, self._report_lang.get())
 
     def _finish_report(self, error, pdf_path):

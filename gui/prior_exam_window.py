@@ -38,9 +38,9 @@ PROBLEMS = {SeriesProblem.MISSING: "Séries introuvables dans l'examen antérieu
 _open_windows = {}   # exam_id -> its window while it is open: one window per exam
 
 
-NO_BLOCK_BEFORE_RUN = ("Aucun bloc dans les sections : remplis au moins une section (Méthode, Acquisition ID, "
-                       "Séries). Pour un examen déjà calculé, utilise le bouton Antécédent en bas.")
-NO_BLOCK_AFTER_RUN = "Aucun résultat récent pour cet examen : lance d'abord son calcul (Run)."
+NO_BLOCK_BEFORE_RUN = ("Aucun bloc dans les sections : remplir au moins une section (Méthode, Acquisition ID, "
+                       "Séries). Pour un examen déjà calculé, utiliser le bouton Antécédent en bas.")
+NO_BLOCK_AFTER_RUN = "Aucun résultat récent pour cet examen : lancer d'abord son calcul (Run)."
 
 
 def open_prior_exam_window(parent, exam_id, current, *, catalog=None, qc_store=None, prior_store=None,
@@ -127,7 +127,7 @@ class PriorExamWindow:
         actions.pack(side=tk.BOTTOM, fill=tk.X, padx=12)
         tk.Button(actions, text="Enregistrer le choix", bg=PRIMARY, fg="white", relief="flat", padx=18, pady=4,
                   font=("Helvetica", 11, "bold"), command=self._save).pack(side=tk.RIGHT)
-        tk.Label(actions, text="Choisis l'examen à comparer (un seul possible). Un bloc déjà calculé "
+        tk.Label(actions, text="Choisir l'examen à comparer (un seul possible). Un bloc déjà calculé "
                  "n'est jamais recalculé.", bg=BG, fg=GREY).pack(side=tk.LEFT)
 
         # exams, blocks and series can be many: they scroll, the button above stays visible
@@ -222,7 +222,7 @@ class PriorExamWindow:
     def _save(self):
         prior_id = self.choice.get()
         if not prior_id:
-            messagebox.showwarning("Antécédent", "Choisis un examen antérieur.", parent=self.top)
+            messagebox.showwarning("Antécédent", "Choisir un examen antérieur.", parent=self.top)
             return
         prior_series, skipped = {}, []      # blocks to compute, with their series / left without series
         for row in self.rows:

@@ -59,7 +59,7 @@ def _type(entry, text):
 
 def test_a_number_used_by_two_studies_is_a_problem_until_one_is_chosen():
     assert sp.series_problems(SERIES, [13, 18, 19], {}) == [
-        "Série 13 présente dans 2 études de cet examen : choisis la bonne avec le bouton Choisir."]
+        "Série 13 présente dans 2 études de cet examen : choisir la bonne avec le bouton Choisir."]
     assert sp.series_problems(SERIES, [13, 18, 19], {13: "1.2.t2"}) == []
 
 

@@ -151,7 +151,7 @@ class SectionForm:
         """The series picker for one field; the ticked numbers replace the field's content."""
         exam_id = self.exam_id()
         if not exam_id:
-            self.show_series_line("Remplis d'abord l'Exam ID, puis clique sur Choisir.")
+            self.show_series_line("Remplir d'abord l'Exam ID, puis cliquer sur Choisir.")
             return
 
         def chosen(numbers, uids):

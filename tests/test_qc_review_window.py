@@ -418,3 +418,14 @@ def test_overview_is_opened_once_then_brought_back(root, window, monkeypatch):
     block._show_overview()
     block._show_overview()
     assert len(opened) == 1 and brought == [opened[0].top]
+
+
+def test_redo_keeps_what_is_entered_as_drafts(root, runs, tmp_path, dialogs, monkeypatch):
+    asked = []
+    window = _open(root, tmp_path, on_redo=lambda *args: asked.append(args))
+    monkeypatch.setattr(qrw, "ask_swap_side", lambda parent, title: "swap-right")
+    dialogs.answer = True
+    _fill(_block(window, "thighs", "t2map_3exp"))
+    _block(window, "thighs", "dixon3pt").redo_btn.invoke()
+    [draft] = _store(tmp_path).list_for_block(EXAM, "thighs", "t2map_3exp")
+    assert draft.status is ReviewStatus.DRAFT and len(asked) == 1

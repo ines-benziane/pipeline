@@ -70,9 +70,8 @@ SIDE_CHOICES = [(Side.LEFT, "gauche"), (Side.RIGHT, "droite"), (Side.BOTH, "les 
 MAP_REASONS = ["", "Inversion eau/graisse", "Échec de la séparation sur une zone", "Artefact de mouvement",
                "Champ de vue incomplet", "Série manquante ou inexploitable"]
 SWAP_REASON = "Inversion eau/graisse"
-SWAP_HINT = ("Le swap se corrige : valide ce QC, puis dans la section de ce bloc choisis Correction = Swap, "
-             "du côté du patient où il est. Attention, l'aperçu est en vue radiologique : la droite du patient est "
-             "à gauche de l'image. Relance le Run, puis refais le QC de ce bloc.")
+SWAP_HINT = ("Le swap se corrige avec le bouton Corriger un swap de ce bloc, du côté du patient où il se trouve. "
+             "Attention, l'aperçu est en vue radiologique : la droite du patient est à gauche de l'image.")
 LARGE_ERROR = "Au moins une erreur large"
 TOO_MANY_ERRORS = "Trop d'erreurs"
 SEG_REASONS = ["", LARGE_ERROR, TOO_MANY_ERRORS, "Segment mal identifié", "Autre"]
@@ -651,19 +650,34 @@ class QCReviewWindow:
         self._refresh_summary()
 
     def _redo(self, block):
-        """'Corriger un swap': which side, then confirm; the window closes and the main window computes."""
+        """'Corriger un swap': which side, then confirm. What is entered in the window is kept as drafts (taken
+        back when the QC is reopened), then the window closes and the main window computes."""
         action = ask_swap_side(self.top, block.title)
         if action is None:
             return
         if not messagebox.askyesno(
                 "Corriger un swap",
                 f"{block.title} sera recalculé avec la correction choisie, dans un nouveau run "
-                f"(l'ancien est gardé).\n\nCette fenêtre va se fermer : ce qui n'est pas enregistré sera perdu "
-                f"(bouton Enregistrer d'abord si besoin).\nQuand le calcul est fini, rouvre le Contrôle qualité "
-                f"pour contrôler le nouveau run.\n\nContinuer ?", parent=self.top):
+                f"(l'ancien est conservé).\n\nCe qui est saisi dans cette fenêtre est enregistré en brouillon "
+                f"et sera repris à la réouverture du Contrôle qualité.\nLe nouveau run de ce bloc sera à "
+                f"contrôler une fois le calcul terminé.\n\nContinuer ?", parent=self.top):
             return
-        self.top.destroy()
-        self.on_redo(block.job.job_id, action, block.title)
+        drafts = [b.to_qc(ReviewStatus.DRAFT, self.author, self.started_at) for b in self._filled_blocks()]
+
+        def work():
+            for qc in drafts:
+                self.store.save(qc)
+
+        def done(result, error):
+            self._saving(False)
+            if error is not None:
+                messagebox.showerror("Corriger un swap", f"Enregistrement des brouillons impossible, rien n'est "
+                                     f"relancé :\n{error}", parent=self.top)
+                return
+            self.top.destroy()
+            self.on_redo(block.job.job_id, action, block.title)
+        self._saving(True)
+        in_background(self.top, work, done)
 
     def _filled_blocks(self):
         return [block for block in self.blocks if block.touched()]
@@ -685,7 +699,7 @@ class QCReviewWindow:
         if on:
             self._hint.pack_forget()
             self._busy.frame.pack(side=tk.LEFT)
-            self._busy.show("Enregistrement des QC, ne ferme pas la fenêtre...")
+            self._busy.show("Enregistrement des QC, ne pas fermer la fenêtre...")
         else:
             self._busy.hide()
             self._busy.frame.pack_forget()

@@ -198,7 +198,7 @@ class ReportPlanWindow:
                 notes.append(key)
         kept = [r for r in self.rows if r.plan.availability is Availability.SHOWN and not r.left_out()[0]]
         if not kept:
-            messagebox.showwarning("Rapport", "Garde au moins un bloc dans le rapport.", parent=self.top)
+            messagebox.showwarning("Rapport", "Garder au moins un bloc dans le rapport.", parent=self.top)
             return
         self.choice_store.save(ReportChoice(self.exam_id, tuple(blocks), tuple(notes), getpass.getuser(),
                                             datetime.now()))
