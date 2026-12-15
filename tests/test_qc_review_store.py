@@ -164,3 +164,36 @@ def test_a_results_file_is_read_again_once_it_changed(store, tmp_path):
 
     _write_run(tmp_path, "job_rerun")          # a new run replaces the report's copy
     assert store.report_run_id("EX", "thighs", "dixon3pt") == "job_rerun"
+
+
+def test_after_a_save_nothing_is_read_again_and_the_file_says_the_same(store, tmp_path, monkeypatch):
+    store.list_for_block("EX", "thighs", "dixon3pt")       # read when the QC window opens
+    store.save(full_qc())
+    reads = []
+    real = type(store.result_dir).read_text
+    monkeypatch.setattr(type(store.result_dir), "read_text", lambda self, *a, **kw: reads.append(self) or real(self, *a, **kw))
+
+    assert store.list_for_block("EX", "thighs", "dixon3pt") == [full_qc()]
+    assert reads == []                                     # what was written is kept in memory
+    monkeypatch.undo()
+    fresh = FileQCReviewStore(result_dir=tmp_path / "results", working_dir=tmp_path / "workdirs")
+    assert fresh.list_for_block("EX", "thighs", "dixon3pt") == [full_qc()]   # the file holds the same
+
+
+def test_no_temporary_file_is_left(store, tmp_path):
+    store.save(full_qc())
+    assert list(tmp_path.rglob("*.tmp")) == []
+
+
+def test_a_write_cut_short_leaves_the_results_whole(store, tmp_path, monkeypatch):
+    """Network cut while writing: the results file is the one before, whole; nothing saved, the error is said."""
+    before = (tmp_path / "workdirs" / "job_ff" / _name()).read_text(encoding="utf-8")
+
+    def cut(src, dst):
+        raise OSError("network cut")
+    monkeypatch.setattr("adapters.storage.file_qc_review_store.os.replace", cut)
+
+    with pytest.raises(QCReviewStoreError):
+        store.save(full_qc())
+    assert (tmp_path / "workdirs" / "job_ff" / _name()).read_text(encoding="utf-8") == before
+    assert store.list_for_block("EX", "thighs", "dixon3pt") == []

@@ -1,6 +1,8 @@
 """QC reviews kept inside the results JSON they check, in a "qc_reviews" list:
 the original in the run folder (workdirs/<job_id>/) and the copy read by the report (workdirs/results/)."""
 import json
+import os
+import shutil
 from pathlib import Path
 from datetime import datetime
 from enum import Enum
@@ -27,9 +29,9 @@ class FileQCReviewStore(QCReviewStore):
         original = run_paths[0]
         current = self.result_dir / original.name
         try:
-            _write_qc(original, qc)
-            if current.exists() and _job_id_of(current) == qc.job_id:
-                _write_qc(current, qc)
+            self._write_qc(original, qc)
+            if current.exists() and self._read(current)["metadata"].get("job_id") == qc.job_id:
+                self._write_qc(current, qc)
         except OSError as e:
             raise QCReviewStoreError(f"cannot write QC review {qc.qc_id}: {e}") from e
 
@@ -59,23 +61,22 @@ class FileQCReviewStore(QCReviewStore):
         self._read_cache[path] = (modified, data)
         return data
 
-def _job_id_of(path: Path) -> str | None:
-    """The run that produced these results (None in results written before the job_id was recorded)."""
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return data["metadata"].get("job_id")
+    def _write_qc(self, path: Path, qc: QCReview) -> None:
+        """Add the QC to the "qc_reviews" list of the results JSON `path`.
+        A QC done in two sittings (saved as a draft, finished later) keeps its qc_id: its draft is replaced,
+        so the list holds each QC once. A QC with a new qc_id is just added."""
+        data = dict(self._read(path))      # a copy: the cache changes only once the file is written
+        others = [r for r in data.get("qc_reviews", []) if r["qc_id"] != qc.qc_id]
+        others.append(json.loads(json.dumps(asdict(qc), default=_to_json_value)))   # as the file holds it: text dates and values
+        data["qc_reviews"] = others
+        text = json.dumps(data, default=_to_json_value, indent=2, ensure_ascii=False)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        shutil.copymode(path, tmp)         # same rights as before (techniciens write too)
+        os.replace(tmp, path)              # all at once: a network cut leaves the old file whole
+        info = path.stat()
+        self._read_cache[path] = ((info.st_mtime_ns, info.st_size), data)   # no reading it again
 
-
-def _write_qc(path: Path, qc: QCReview) -> None:
-    """Add the QC to the "qc_reviews" list of the results JSON `path`.
-    A QC done in two sittings (saved as a draft, finished later) keeps its qc_id: its draft is replaced,
-    so the list holds each QC once. A QC with a new qc_id is just added."""
-    text = path.read_text(encoding="utf-8")
-    data = json.loads(text)
-    others = [r for r in data.get("qc_reviews", []) if r["qc_id"] != qc.qc_id]     # drop this QC's draft, if any
-    others.append(asdict(qc))
-    data["qc_reviews"] = others
-    text = json.dumps(data, default=_to_json_value, indent=2, ensure_ascii=False)
-    path.write_text(text, encoding="utf-8")                                        
 
 def _to_json_value(value):
     """json.dumps cannot read Enum or datetime, this fun does it"""
