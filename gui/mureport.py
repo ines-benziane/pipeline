@@ -71,7 +71,7 @@ class MainApp():
         # Run, report and their messages stay at the bottom, always visible; the sections scroll above them
         self.footer = tk.Frame(self.root, bg=BG)
         self.footer.pack(side=tk.BOTTOM, fill=tk.X)
-        self._scroll = scroll = ScrollFrame(self.root, BG)
+        self._scroll = scroll = ScrollFrame(self.root, BG, horizontal=True)
         scroll.outer.pack(fill=tk.BOTH, expand=True)
         self.sections_frame = tk.Frame(scroll.inner, bg=BG)
         self.sections_frame.pack(fill=tk.X)

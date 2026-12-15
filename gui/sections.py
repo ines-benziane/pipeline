@@ -43,6 +43,7 @@ class SectionForm:
         self.refresh_title()
         self.method_entry.bind("<FocusOut>", lambda event: self.refresh_title())
         self.acquisition_id_entry.bind("<FocusOut>", lambda event: self.refresh_title(), add="+")
+        self.acquisition_id_entry.bind("<<ComboboxSelected>>", lambda event: self.refresh_title(), add="+")
         for entry in (self.exam_id_entry, self.series_entry, self.seg_series_entry):
             entry.bind("<FocusOut>", lambda event: self.check_series(), add="+")
 
@@ -191,13 +192,13 @@ class SectionForm:
 
     def clear(self):
         """Empty every field of the section (the section stays), back to how a new section starts."""
-        for entry in (self.exam_id_entry, self.method_entry, self.output_dir_entry, self.series_entry,
-                      self.date_entry, self.qc_mode_entry, self.seg_series_entry):
+        for entry in (self.exam_id_entry, self.method_entry, self.acquisition_id_entry, self.output_dir_entry,
+                      self.series_entry, self.date_entry, self.qc_mode_entry, self.seg_series_entry):
             entry.delete(0, tk.END)
-        for entry in (self.source_dir_entry, self.acquisition_id_entry):    # back to their grey hint
-            entry.delete(0, tk.END)
-            entry.insert(0, entry.placeholder)
-            entry.config(fg="grey")
+        entry = self.source_dir_entry    # back to its grey hint
+        entry.delete(0, tk.END)
+        entry.insert(0, entry.placeholder)
+        entry.config(fg="grey")
         self.action_entry.set(NO_CORRECTION)
         for var in (self.debug_var, self.open_qc_var, self.multicenter_var):
             var.set(False)
@@ -209,10 +210,10 @@ class SectionForm:
     def _build_delete_button(self):
         """Small X button, floating above the section box's top-right corner, outside it; Clear next to it."""
         tk.Button(
-            self.wrapper, text="Clear", command=self.clear,
+            self.wrapper, text="Effacer", command=self.clear,
             bg=self.wrapper.cget("bg"), fg="#2c3e50", relief="flat", bd=0,
-            font=("Helvetica", 9), padx=0, pady=0,
-        ).place(relx=1.0, x=-24, y=2, width=40, height=16, anchor="ne")
+            font=("Helvetica", 9), padx=4, pady=0,
+        ).place(relx=1.0, x=-24, y=1, anchor="ne")   # no fixed size: as wide as its text on every screen
         if self.on_delete is None:
             return
         tk.Button(
@@ -308,8 +309,8 @@ class SectionForm:
         self.source_dir_entry = add_entry(0, "Dossier source", browse=True)
         self._add_placeholder(self.source_dir_entry, "vide = PACS")
         self.method_entry = add_entry(0, "Méthode", list(methods_registry.list_methods().keys()))
-        self.acquisition_id_entry = add_entry(0, "Acquisition ID")
-        self._add_placeholder(self.acquisition_id_entry, "segment:side:acquisition")
+        # the segment proposed (no typing error); "segment:side:acquisition" can still be typed
+        self.acquisition_id_entry = add_entry(0, "Acquisition ID", ["thighs", "legs"])
 
         self.output_dir_entry = add_entry(1, "Dossier de sortie", browse=True)
         self.series_entry = add_entry(1, "Séries", button=("Choisir", lambda e: self.pick_series(e, "Séries")))

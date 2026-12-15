@@ -105,8 +105,14 @@ def _on_wheel(event):
             if not canvas.winfo_exists():
                 _scrolled.remove(canvas)
                 continue
-            if path.startswith(str(canvas)) and canvas.yview() != (0.0, 1.0):   # content taller than the window
-                step = -1 if getattr(event, "num", None) == 4 or getattr(event, "delta", 0) > 0 else 1
+            if not path.startswith(str(canvas)):
+                continue
+            step = -1 if getattr(event, "num", None) == 4 or getattr(event, "delta", 0) > 0 else 1
+            shift = bool(getattr(event, "state", 0) & 0x0001)
+            if shift and canvas.xview() != (0.0, 1.0):          # Shift + wheel: sideways, content wider than the window
+                canvas.xview_scroll(step * 3, "units")
+                return
+            if not shift and canvas.yview() != (0.0, 1.0):      # content taller than the window
                 canvas.yview_scroll(step * 3, "units")
                 return
         except tk.TclError:
@@ -115,19 +121,32 @@ def _on_wheel(event):
 
 class ScrollFrame:
     """A part of a window that scrolls (bar on the right, mouse wheel) when its content is taller than the window.
+    horizontal: also a bar at the bottom (and Shift + wheel) when the content is wider than the window.
     Put the content in .inner; pack .outer where the part goes."""
 
-    def __init__(self, parent, bg):
+    def __init__(self, parent, bg, horizontal=False):
         self.outer = tk.Frame(parent, bg=bg)
         self.canvas = tk.Canvas(self.outer, bg=bg, highlightthickness=0)
         bar = ttk.Scrollbar(self.outer, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=bar.set)
         bar.pack(side=tk.RIGHT, fill=tk.Y)
+        if horizontal:
+            side_bar = ttk.Scrollbar(self.outer, orient="horizontal", command=self.canvas.xview)
+            self.canvas.configure(xscrollcommand=side_bar.set)
+            side_bar.pack(side=tk.BOTTOM, fill=tk.X)
         self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.inner = tk.Frame(self.canvas, bg=bg)
         window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
-        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(window, width=e.width))
+
+        def fit(_event=None):
+            # as wide as the window, or as its content if wider (then it scrolls sideways instead of being cut)
+            width = self.canvas.winfo_width()
+            if horizontal:
+                width = max(width, self.inner.winfo_reqwidth())
+            self.canvas.itemconfigure(window, width=width)
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        self.inner.bind("<Configure>", fit)
+        self.canvas.bind("<Configure>", fit)
         global _wheel_bound
         if not _wheel_bound:
             for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):

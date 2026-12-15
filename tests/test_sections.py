@@ -22,7 +22,6 @@ def _filled(root, source_dir=None):
     for entry, value in [(section.exam_id_entry, "CL0TEST"), (section.method_entry, "dixon3pt"),
                          (section.output_dir_entry, "out"), (section.series_entry, "18,19")]:
         entry.insert(0, value)
-    section.acquisition_id_entry.delete(0, tk.END)          # drop the grey placeholder
     section.acquisition_id_entry.insert(0, "thighs::1.0")
     if source_dir:
         section.source_dir_entry.delete(0, tk.END)
@@ -63,3 +62,10 @@ def test_clear_empties_the_section_and_keeps_it(root):
     assert section.get_value(section.acquisition_id_entry) == "" and section.get_value(section.source_dir_entry) == ""
     assert section.action_entry.get() == "Aucune" and section.qc_mode_entry.get() == "global"
     assert section.series_uids == {} and section.wrapper.winfo_exists()
+
+
+def test_acquisition_proposes_the_segments(root):
+    section = _filled(root)
+    assert list(section.acquisition_id_entry["values"]) == ["thighs", "legs"]
+    section.acquisition_id_entry.set("legs")
+    assert section.to_kwargs()["acquisition_id"] == {None: {"legs": None}}
