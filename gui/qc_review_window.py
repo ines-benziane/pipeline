@@ -37,6 +37,7 @@ from runner.domain.qc_review import (
     check_complete,
     copy_entries,
     grade,
+    latest_validated,
     section_plan,
 )
 from runner.domain.blocks import BIOMARKERS, BLOCKS
@@ -127,7 +128,9 @@ def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=Non
         runs = _runs_of_exam_and_prior(store, job_store, prior_store, exam_id)
         drafts = [_latest_draft(store, block_exam_id, segment, method, job.job_id)
                   for block_exam_id, segment, method, job, _ in runs]
-        return runs, drafts
+        validated = [_latest_validated(store, block_exam_id, segment, method, job.job_id)
+                     for block_exam_id, segment, method, job, _ in runs]
+        return runs, drafts, validated
 
     opened = {}
 
@@ -138,12 +141,12 @@ def open_qc_review(parent, exam_id, store=None, on_validated=None, job_store=Non
         if error is not None:
             messagebox.showerror("Contrôle qualité", f"Lecture des résultats impossible :\n{error}", parent=parent)
             return
-        runs, drafts = result
+        runs, drafts, validated = result
         if not runs:
             messagebox.showinfo("Contrôle qualité", f"Aucun run à contrôler pour l'examen {exam_id}.", parent=parent)
             return
         opened["window"] = _open_windows[exam_id] = QCReviewWindow(parent, exam_id, runs, store, on_validated, drafts,
-                                                                    on_redo=on_redo)
+                                                                    on_redo=on_redo, validated=validated)
 
     _loading.add(exam_id)
     if busy is not None:
@@ -170,6 +173,11 @@ def _latest_draft(store, exam_id, segment, method, job_id):
     return max(drafts, key=lambda qc: qc.started_at) if drafts else None
 
 
+def _latest_validated(store, exam_id, segment, method, job_id):
+    """The validated QC that counts for this run of the block (latest_validated), or None."""
+    return latest_validated([qc for qc in store.list_for_block(exam_id, segment, method) if qc.job_id == job_id])
+
+
 def runs_to_check(store, job_store, exam_id):
     """(segment, method, job) of each block whose results the report reads.
     An older run, or a block never processed, has nothing worth checking."""
@@ -185,9 +193,12 @@ def runs_to_check(store, job_store, exam_id):
 class BlockForm:
     """The widgets of one block and the QC they describe. `job` is the run checked."""
 
-    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label="", on_redo=None):
+    def __init__(self, parent, exam_id, segment, method, job, on_change, on_copy, label="", on_redo=None,
+                 validated=None):
         """exam_id: the exam of this block (the window's exam, or its prior exam: then `label` says so).
-        on_redo(block): 'Corriger un swap' clicked (Dixon blocks only; None: no button)."""
+        on_redo(block): 'Corriger un swap' clicked (Dixon blocks only; None: no button).
+        validated: the QC already validated on this run: the block then opens folded on one line saying what
+        the report does with it, with 'Refaire le QC' to unfold it."""
         self.exam_id, self.segment, self.method, self.job = exam_id, segment, method, job
         self.title = label + _block_title(segment, method)
         self.qc_id = _new_qc_id(exam_id)
@@ -199,6 +210,8 @@ class BlockForm:
         self._auto_reason = None     # the reason a poor grade chose itself (None: the user's, or none)
         self._overview = None        # the overview window of this block, once opened
         self._itksnap = None         # the ITK-SNAP process of this block, once launched
+        self.validated = validated
+        self.folded = False
 
         self.qc_dir = Path(job.qc_dir) if job.qc_dir else None
         self.frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QC.TLabelframe")
@@ -210,6 +223,8 @@ class BlockForm:
         self._build_errors_row()
         self._ready = True
         self._changed()
+        if validated is not None:
+            self._fold()
 
     # --- widgets
 
@@ -420,6 +435,40 @@ class BlockForm:
             self._adjusting = False
         self._on_change()
 
+    # --- block already validated: folded
+
+    def _fold(self):
+        """One line instead of the whole block: when, who, and what the report does with it."""
+        self._body = [w for w in self.frame.grid_slaves() if int(w.grid_info()["row"]) > 0]
+        for widget in self._body:
+            widget.grid_remove()
+        qc = self.validated
+        plan = section_plan(qc)
+        when = f"le {qc.validated_at:%d/%m à %Hh%M}" if qc.validated_at else ""
+        if plan.fate is SectionFate.SHOWN:
+            outcome, colour, style = "paraît dans le rapport", GREEN, "QCShown.TLabelframe"
+        else:
+            reason = f" ({plan.reason})" if plan.reason else ""
+            outcome, colour, style = f"retiré du rapport{reason}", RED, "QCRemoved.TLabelframe"
+        self.frame.configure(style=style)
+        self._done = tk.Frame(self.frame, bg=BG)
+        self._done.grid(row=1, column=0, columnspan=6, sticky="we")
+        tk.Label(self._done, text=f"Validé {when} par {qc.author} : {outcome}", bg=BG, fg=colour,
+                 font=("Helvetica", 11, "bold")).pack(side=tk.LEFT, padx=6, pady=2)
+        tk.Button(self._done, text="Refaire le QC", bg=BUTTON, fg=PRIMARY, relief="flat", padx=8,
+                  command=self.unfold).pack(side=tk.RIGHT, padx=6)
+        self.folded = True
+
+    def unfold(self):
+        """Show the whole block again, filled with the validated QC: validating it makes a new QC."""
+        self._done.destroy()
+        for widget in self._body:
+            widget.grid()
+        self.frame.configure(style="QC.TLabelframe")
+        self.folded = False
+        self.fill_from(self.validated, "QC validé repris : un nouveau QC le remplacera une fois validé")
+        self._changed()
+
     def touched(self):
         """True as soon as something was entered in the block."""
         return any([self.map_decision.get(), self.map_reason.get(), self.map_comment.get(),
@@ -462,6 +511,7 @@ class BlockForm:
     def resume(self, draft):
         """Go on with a draft saved earlier: same qc_id, so validating it replaces the draft file."""
         self.qc_id = draft.qc_id
+        self.frame.configure(style="QCDraft.TLabelframe")
         self.fill_from(draft, f"brouillon du {draft.started_at:%d/%m/%Y %H:%M} repris")
 
     # --- files of the run
@@ -525,10 +575,12 @@ class OverviewViewer:
 class QCReviewWindow:
     """Secondary window of MuReport, opened on one exam."""
 
-    def __init__(self, parent, exam_id, runs, store, on_validated=None, drafts=None, on_redo=None):
+    def __init__(self, parent, exam_id, runs, store, on_validated=None, drafts=None, on_redo=None, validated=None):
         """Opened through open_qc_review, which checks first that there is something to check.
         `runs`: (exam_id, segment, method, job, label) of each block shown: the exam's, then its prior exam's.
         `drafts`: the draft to fill back in for each run (None: none), already read; not given: read here.
+        `validated`: the QC already validated on each run (None: none), already read; not given: read here.
+        A block with a validated QC (and no newer draft) opens folded; the blocks still to check come first.
         `on_validated(exam_id)`: called after a validation if the user wants the report right away
         (the main window generates it: this window knows nothing of the report)."""
         self.exam_id = exam_id
@@ -550,14 +602,23 @@ class QCReviewWindow:
         scroll.outer.pack(fill=tk.BOTH, expand=True)
         body = tk.Frame(scroll.inner, bg=BG, padx=12)
         body.pack(fill=tk.X)
-        for block_exam_id, segment, method, job, label in runs:
+        if drafts is None:
+            drafts = [_latest_draft(store, e, s, m, j.job_id) for e, s, m, j, _ in runs]
+        if validated is None:
+            validated = [_latest_validated(store, e, s, m, j.job_id) for e, s, m, j, _ in runs]
+        # a draft started after the validation is a QC being redone: the block opens on it, unfolded
+        done = [v if v is not None and not (d is not None and v.validated_at and d.started_at > v.validated_at)
+                else None for d, v in zip(drafts, validated)]
+        order = sorted(range(len(runs)), key=lambda i: done[i] is not None)    # still to check first
+        for i in order:
+            block_exam_id, segment, method, job, label = runs[i]
             self.blocks.append(BlockForm(body, block_exam_id, segment, method, job,
                                          on_change=self._refresh_summary, on_copy=self._copy_into, label=label,
-                                         on_redo=self._redo if on_redo is not None else None))
+                                         on_redo=self._redo if on_redo is not None else None, validated=done[i]))
         self._fill_summary(summary)
         self.top.update_idletasks()
         fit_to_screen(self.top, max(self.top.winfo_reqwidth(), 900), body.winfo_reqheight() + 360)
-        self._resume_drafts(drafts)
+        self._resume_drafts([drafts[i] if done[i] is None else None for i in order])
         self._refresh_summary()
         self._tick()
 
@@ -567,6 +628,9 @@ class QCReviewWindow:
         style.configure("QC.TRadiobutton", background=BG, font=("Helvetica", 10))
         style.configure("QC.TLabelframe", background=BG, bordercolor=PRIMARY)
         style.configure("QC.TLabelframe.Label", foreground=PRIMARY, background=BG, font=("Helvetica", 11, "bold"))
+        for name, colour in (("QCDraft", ORANGE), ("QCShown", GREEN), ("QCRemoved", RED)):
+            style.configure(f"{name}.TLabelframe", background=BG, bordercolor=colour)
+            style.configure(f"{name}.TLabelframe.Label", foreground=colour, background=BG, font=("Helvetica", 11, "bold"))
 
     def _build_header(self):
         bar = tk.Frame(self.top, bg=PRIMARY, pady=6)
@@ -626,10 +690,12 @@ class QCReviewWindow:
             return   # blocks notify while the window is still being built
         for block, label in zip(self.blocks, self._summary_lines):
             name = block.title
-            if not block.touched():
+            if not block.touched() and block.validated is None:
                 label.config(text=f"{name} : non contrôlé, section retirée", fg=RED)
             else:
-                plan = section_plan(block.to_qc(ReviewStatus.VALIDATED, self.author, self.started_at))
+                qc = block.validated if not block.touched() else block.to_qc(ReviewStatus.VALIDATED, self.author,
+                                                                              self.started_at)
+                plan = section_plan(qc)
                 if plan.fate is SectionFate.SHOWN:
                     label.config(text=f"{name} : paraît", fg=GREEN)
                 else:
@@ -644,8 +710,9 @@ class QCReviewWindow:
             messagebox.showinfo("Copier", "L'autre bloc de ce segment n'a pas de run : rien à copier.", parent=self.top)
             return
         source = sources[0]
-        copied = copy_entries(source.to_qc(ReviewStatus.DRAFT, self.author, self.started_at),
-                              target.to_qc(ReviewStatus.DRAFT, self.author, self.started_at))
+        entries = (source.validated if source.validated is not None and not source.touched()
+                   else source.to_qc(ReviewStatus.DRAFT, self.author, self.started_at))
+        copied = copy_entries(entries, target.to_qc(ReviewStatus.DRAFT, self.author, self.started_at))
         target.fill_from(copied, f"entrées copiées depuis {source.title} : à vérifier avant de valider")
         self._refresh_summary()
 

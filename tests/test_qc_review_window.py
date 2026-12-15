@@ -429,3 +429,46 @@ def test_redo_keeps_what_is_entered_as_drafts(root, runs, tmp_path, dialogs, mon
     _block(window, "thighs", "dixon3pt").redo_btn.invoke()
     [draft] = _store(tmp_path).list_for_block(EXAM, "thighs", "t2map_3exp")
     assert draft.status is ReviewStatus.DRAFT and len(asked) == 1
+
+
+def _validated_then_reopened(root, tmp_path, window):
+    _fill(_block(window, "thighs", "dixon3pt"))
+    window._validate()
+    qrw._open_windows.clear()
+    return _open(root, tmp_path)
+
+
+def test_a_validated_block_reopens_folded_after_the_blocks_to_check(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    assert [(b.segment, b.method, b.folded) for b in again.blocks] == [
+        ("thighs", "t2map_3exp", False), ("thighs", "dixon3pt", True)]
+    assert str(_block(again, "thighs", "dixon3pt").frame["style"]) == "QCShown.TLabelframe"
+
+
+def test_the_summary_counts_a_validated_block_as_shown(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    lines = {b.method: label["text"] for b, label in zip(again.blocks, again._summary_lines)}
+    assert lines["dixon3pt"].endswith(": paraît")
+    assert "non contrôlé" in lines["t2map_3exp"]
+
+
+def test_redo_the_qc_unfolds_the_block_filled_with_the_validated_one(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    block = _block(again, "thighs", "dixon3pt")
+    block.unfold()
+    assert not block.folded and block.seg_decision.get() == SegmentationDecision.ACCEPTED.value
+    assert block.qc_id != block.validated.qc_id         # validating it makes a new QC
+
+
+def test_copy_from_a_folded_validated_block_takes_its_validated_qc(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    target = _block(again, "thighs", "t2map_3exp")
+    again._copy_into(target)
+    assert target.seg_decision.get() == SegmentationDecision.ACCEPTED.value
+
+
+def test_validating_the_other_blocks_leaves_a_folded_one_alone(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    _fill(_block(again, "thighs", "t2map_3exp"))
+    again._validate()
+    assert len(_store(tmp_path).list_for_block(EXAM, "thighs", "dixon3pt")) == 1
