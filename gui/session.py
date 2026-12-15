@@ -5,6 +5,8 @@ Orchestrates running sections' pipelines and generating the report.
 
 import threading
 
+import numba
+
 from adapters.fakes.dummy_exam_catalog import DummyExamCatalog
 from adapters.report.medical_report_generator import MedicalReportGenerator
 from runner import progress
@@ -124,6 +126,10 @@ class ReportSession:
 
     def _generate_report_sync(self, exam_id, report_dir, lang="fr"):
         # the report's blocks come from the files only (results + their QC), like `pipeline report`
+        # The report smooths thousands of muscle outlines, each a tiny numba call spread over every core: on the
+        # shared station, busy, each call waits for its slowest core (4 min instead of 1). One core, for this
+        # thread only (set_num_threads is per thread): the Runs keep all the cores.
+        numba.set_num_threads(1)
         try:
             choice = FileReportChoiceStore().load(exam_id)      # what the user left out (report window)
             pdf_path = MedicalReportGenerator().generate(
