@@ -55,6 +55,7 @@ class SegmentationCheck:
     reason: str | None
     comment: str
     errors: tuple[MuscleError, ...]
+    shifted: bool | None = None     # T2 only: did the patient move since the Dixon (outlines shifted)? Never blocks
 
 @dataclass(frozen=True)
 class QCReview:
@@ -72,7 +73,8 @@ class QCReview:
     segmentation: SegmentationCheck
     validated_at: datetime | None
     duration_s: int | None
-    copied_from: str | None 
+    copied_from: str | None
+    manual_segmentation: bool = False   # segmentation given by the user: only the map part is checked
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,9 @@ def check_complete(qc: QCReview, rules: GradeRules) -> list[str]:
         missing.append("Mapping : no decision.")
     elif map_check.decision is not MapDecision.COMPLETE and not map_check.reason:
         missing.append("Mapping : reason is mandatory for this decision.")
+
+    if qc.manual_segmentation:      # a manual segmentation is not checked
+        return missing
 
     if seg_check.decision is None:
         missing.append("Segmentation : no decision.")
@@ -157,7 +162,7 @@ def section_plan(qc: QCReview | None) -> SectionPlan:
 
     if map_check.decision is MapDecision.REJECTED:
         return SectionPlan(SectionFate.REMOVED, None, Mention.MAP_UNUSABLE, map_check.reason)
-    if seg_check.decision is SegmentationDecision.REJECTED:
+    if seg_check.decision is SegmentationDecision.REJECTED and not qc.manual_segmentation:
         return SectionPlan(SectionFate.REMOVED, None, Mention.SEGMENTATION_TO_REDO, seg_check.reason)
     if map_check.decision is MapDecision.LEFT_ONLY:
         return SectionPlan(SectionFate.ONE_SIDE, Side.LEFT, Mention.SIDE_REMOVED, map_check.reason)
@@ -172,7 +177,8 @@ def copy_entries(source: QCReview, target: QCReview) -> QCReview:
     return replace(
         target,
         map=source.map,
-        segmentation=source.segmentation,
+        # the shift answer is the target's own (T2 against its Dixon): never taken from another block
+        segmentation=replace(source.segmentation, shifted=target.segmentation.shifted),
         status=ReviewStatus.DRAFT,
         copied_from=source.qc_id,
     )

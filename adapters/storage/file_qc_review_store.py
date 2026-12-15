@@ -108,6 +108,7 @@ def _segmentation_check_from_dict(data: dict) -> SegmentationCheck:
         reason=data["reason"],
         comment=data["comment"],
         errors=tuple(errors),                         # JSON gives a list, the QC wants a tuple
+        shifted=data.get("shifted"),                  # absent from the QCs written before the question existed
     )
 
 
@@ -130,4 +131,5 @@ def _qc_from_dict(data: dict) -> QCReview:
         validated_at=datetime.fromisoformat(validated_at) if validated_at else None,
         duration_s=data["duration_s"],
         copied_from=data["copied_from"],
+        manual_segmentation=data.get("manual_segmentation", False),   # absent from the older QCs
     )

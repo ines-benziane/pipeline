@@ -1,9 +1,11 @@
-import tkinter as tk 
+import tkinter as tk
+from pathlib import Path
 from tkinter import ttk, filedialog
 
 from runner import methods_registry
 from runner.parsing import parse_acquisition, parse_method, parse_series
 from series_picker import open_series_picker, series_problems
+from exam_search_window import open_exam_search
 from widgets import in_background, make_shadow_button
 
 
@@ -14,6 +16,9 @@ SWAP_RIGHT = "Swap : droite du patient (gauche image)"
 SWAP_LEFT = "Swap : gauche du patient (droite image)"
 SWAP_BOTH = "Swap : les deux côtés"
 CORRECTIONS = {NO_CORRECTION: None, SWAP_RIGHT: "swap-right", SWAP_LEFT: "swap-left", SWAP_BOTH: "global-swap"}
+# automatic: museg-ai segments the images; manual: a segmentation folder chosen by the user replaces it
+SEG_AUTO = "Automatique"
+SEG_MANUAL = "Manuelle"
 
 class SectionForm:
     def __init__(self, parent, on_delete=None, default_name="Section", catalog=None):
@@ -104,6 +109,8 @@ class SectionForm:
             "Dossier de sortie": self.output_dir_entry,
             "Séries": self.series_entry,
         }
+        if self.manual_segmentation():
+            required["Dossier de segmentation"] = self.seg_dir_entry
         missing = [label for label, entry in required.items() if not self.get_value(entry)]
         if missing:
             return "Champs manquants : " + ", ".join(missing)
@@ -123,9 +130,21 @@ class SectionForm:
             debug=self.debug_var.get(),
             action=CORRECTIONS.get(self.action_entry.get().strip(), self.action_entry.get().strip() or None),
             multicenter=self.multicenter_var.get(),
-            seg_series=parse_series(self.seg_series_entry.get().strip()),
+            seg_series=None if self.manual_segmentation() else parse_series(self.seg_series_entry.get().strip()),
             series_uids=self._chosen_uids(),
+            ext_seg=Path(self.get_value(self.seg_dir_entry)) if self.manual_segmentation() else None,
         )
+
+    # --- segmentation: automatic (museg-ai) or manual (a folder)
+
+    def manual_segmentation(self):
+        return self.segmentation_entry.get() == SEG_MANUAL
+
+    def _on_segmentation_choice(self, event=None):
+        """Manual: the folder is asked for, the segmentation series are not used (the folder replaces them)."""
+        manual = self.manual_segmentation()
+        self.seg_dir_entry.config(state="normal" if manual else "disabled")
+        self.seg_series_entry.config(state="disabled" if manual else "normal")
 
     # --- series: picked in the PACS list, checked as soon as typed
 
@@ -146,6 +165,14 @@ class SectionForm:
             from adapters.pacs.pacs_exam_catalog import PacsExamCatalog
             self.catalog = PacsExamCatalog()
         return self.catalog
+
+    def search_exam(self, entry):
+        """Exam ID not known in full: search the PACS (name + birth date, or start of the ID); fills the field."""
+        def chosen(exam_id):
+            entry.delete(0, tk.END)
+            entry.insert(0, exam_id)
+            self.check_series()
+        open_exam_search(self.wrapper, (id(self), "Exam ID"), self._pacs(), chosen)
 
     def pick_series(self, entry, field_name):
         """The series picker for one field; the ticked numbers replace the field's content."""
@@ -192,6 +219,12 @@ class SectionForm:
 
     def clear(self):
         """Empty every field of the section (the section stays), back to how a new section starts."""
+        self.segmentation_entry.set(SEG_MANUAL)     # every field editable, to be emptied (a disabled one can't)
+        self._on_segmentation_choice()
+        self.seg_series_entry.config(state="normal")
+        self.seg_dir_entry.delete(0, tk.END)
+        self.segmentation_entry.set(SEG_AUTO)
+        self._on_segmentation_choice()
         for entry in (self.exam_id_entry, self.method_entry, self.acquisition_id_entry, self.output_dir_entry,
                       self.series_entry, self.date_entry, self.qc_mode_entry, self.seg_series_entry):
             entry.delete(0, tk.END)
@@ -226,6 +259,9 @@ class SectionForm:
         """Open a folder picker and fill the given entry with the chosen path."""
         path = filedialog.askdirectory()
         if path:
+            if entry is self.seg_dir_entry:     # choosing a segmentation folder means a manual segmentation
+                self.segmentation_entry.set(SEG_MANUAL)
+                self._on_segmentation_choice()
             entry.delete(0, tk.END)
             entry.insert(0, path)
             entry.config(fg="black")   # the grey placeholder colour would stay otherwise
@@ -305,7 +341,7 @@ class SectionForm:
             rows[col_index] += 1
             return var
 
-        self.exam_id_entry = add_entry(0, "Exam ID")
+        self.exam_id_entry = add_entry(0, "Exam ID", button=("Rechercher", lambda e: self.search_exam(e)))
         self.source_dir_entry = add_entry(0, "Dossier source", browse=True)
         self._add_placeholder(self.source_dir_entry, "vide = PACS")
         self.method_entry = add_entry(0, "Méthode", list(methods_registry.list_methods().keys()))
@@ -317,8 +353,14 @@ class SectionForm:
         self.date_entry = add_entry(1, "Date")
         self.qc_mode_entry = add_entry(1, "Mode QC", ["off","checkpoint","global"])
 
+        self.segmentation_entry = add_entry(2, "Segmentation", [SEG_AUTO, SEG_MANUAL])
+        self.segmentation_entry.config(state="readonly")
+        self.segmentation_entry.set(SEG_AUTO)
+        self.segmentation_entry.bind("<<ComboboxSelected>>", self._on_segmentation_choice, add="+")
+        self.seg_dir_entry = add_entry(2, "Dossier de segmentation", browse=True)
         self.seg_series_entry = add_entry(2, "Séries de segmentation",
                                           button=("Choisir", lambda e: self.pick_series(e, "Séries de segmentation")))
+        self._on_segmentation_choice()
         self.action_entry = add_entry(2, "Correction (Dixon)", list(CORRECTIONS))
         self.action_entry.config(state="readonly", width=36)
         self.action_entry.set(NO_CORRECTION)

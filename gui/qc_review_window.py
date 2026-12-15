@@ -221,6 +221,10 @@ class BlockForm:
         self._itksnap = None         # the ITK-SNAP process of this block, once launched
         self.validated = validated
         self.folded = False
+        # segmentation given by the user (Run in "Manuelle"): it is not checked, only the map part is
+        self.manual = bool(getattr(job, "ext_seg", None))
+        # T2 segmented automatically: its outlines come from the Dixon, the patient may have moved in between
+        self.asks_shift = method == "t2map_3exp" and not self.manual
 
         self.qc_dir = Path(job.qc_dir) if job.qc_dir else None
         self.frame = ttk.LabelFrame(parent, text=f"  {self.title}  ", padding=(8, 2, 8, 6), style="QC.TLabelframe")
@@ -230,6 +234,8 @@ class BlockForm:
         self._build_map_row()
         self._build_segmentation_row()
         self._build_errors_row()
+        if self.manual:
+            self._hide_segmentation()
         self._ready = True
         self._changed()
         if validated is not None:
@@ -290,8 +296,10 @@ class BlockForm:
         row = 3
         self._part_label(row, "Segmentation")
         self._button(row, 1, "Ouvrir ITK-SNAP", self._open_itksnap, self._can_open_itksnap())
-        box = tk.Frame(self.frame, bg=BG)
-        box.grid(row=row, column=2, sticky="w", padx=6)
+        cell = tk.Frame(self.frame, bg=BG)
+        cell.grid(row=row, column=2, sticky="w", padx=6)
+        box = tk.Frame(cell, bg=BG)
+        box.pack(anchor="w")
         self.counts = {}
         for size in ("large", "medium", "small"):
             tk.Label(box, text=f"{size} ({ERROR_SIZES[size]})", bg=BG, fg=GREY).pack(side=tk.LEFT)
@@ -301,8 +309,27 @@ class BlockForm:
             self.counts[size] = var
         self._grade_label = tk.Label(box, text="", bg=BG, font=("Helvetica", 11, "bold"))
         self._grade_label.pack(side=tk.LEFT)
+        # T2 only, an information for the user's judgement: never blocks, never decides by itself
+        self.shift = tk.StringVar(value="")     # "", "no", "yes"
+        if self.asks_shift:
+            line = tk.Frame(cell, bg=BG)
+            line.pack(anchor="w", pady=(2, 0))
+            tk.Label(line, text="Décalage avec le Dixon (le patient a bougé) :", bg=BG, fg=GREY).pack(side=tk.LEFT)
+            for value, label in (("no", "Non"), ("yes", "Oui")):
+                ttk.Radiobutton(line, text=label, value=value, variable=self.shift,
+                                style="QC.TRadiobutton").pack(side=tk.LEFT, padx=(6, 0))
+            self.shift.trace_add("write", lambda *_: self._changed())
         self.seg_decision, self._seg_buttons = self._decisions(row, SEG_CHOICES)
         self.seg_reason, self.seg_comment = self._reason_and_comment(row, SEG_REASONS)
+
+    def _hide_segmentation(self):
+        """Manual segmentation: one grey line instead of the segmentation part and the per-muscle errors."""
+        for widget in self.frame.grid_slaves():
+            if int(widget.grid_info()["row"]) in (3, 4):
+                widget.grid_remove()
+        folder = Path(self.job.ext_seg).name
+        tk.Label(self.frame, text=f"Segmentation manuelle ({folder}) : pas de contrôle de segmentation", bg=BG,
+                 fg=GREY, font=("Helvetica", 10, "italic")).grid(row=3, column=0, columnspan=6, sticky="w", padx=6)
 
     def _build_errors_row(self):
         """Optional per-muscle errors: a pair (muscle / other muscle or background) and a side. Not used for the grade."""
@@ -459,6 +486,8 @@ class BlockForm:
         else:
             reason = f" ({plan.reason})" if plan.reason else ""
             outcome, colour, style = f"retiré du rapport{reason}", RED, "QCRemoved.TLabelframe"
+        if qc.segmentation.shifted:
+            outcome += ", décalage avec le Dixon signalé"
         self.frame.configure(style=style)
         self._done = tk.Frame(self.frame, bg=BG)
         self._done.grid(row=1, column=0, columnspan=6, sticky="we")
@@ -481,7 +510,7 @@ class BlockForm:
     def touched(self):
         """True as soon as something was entered in the block."""
         return any([self.map_decision.get(), self.map_reason.get(), self.map_comment.get(),
-                    self.seg_decision.get(), self.seg_reason.get(), self.seg_comment.get(),
+                    self.seg_decision.get(), self.seg_reason.get(), self.seg_comment.get(), self.shift.get(),
                     self._error_counts() != ErrorCounts(0, 0, 0), self.errors])
 
     def to_qc(self, status, author, started_at, validated_at=None, duration_s=None):
@@ -496,8 +525,10 @@ class BlockForm:
                          self.map_reason.get() or None, self.map_comment.get()),
             segmentation=SegmentationCheck(counts, grade(counts, GRADE_RULES),
                                            SegmentationDecision(seg_decision) if seg_decision else None,
-                                           self.seg_reason.get() or None, self.seg_comment.get(), tuple(self.errors)),
+                                           self.seg_reason.get() or None, self.seg_comment.get(), tuple(self.errors),
+                                           shifted={"yes": True, "no": False}.get(self.shift.get())),
             validated_at=validated_at, duration_s=duration_s, copied_from=self.copied_from,
+            manual_segmentation=self.manual,
         )
 
     def fill_from(self, qc, note):
@@ -512,6 +543,7 @@ class BlockForm:
         self.seg_reason.set(qc.segmentation.reason or "")
         self.seg_comment.set(qc.segmentation.comment)
         self.errors = list(qc.segmentation.errors)
+        self.shift.set({True: "yes", False: "no"}.get(qc.segmentation.shifted, ""))
         self.copied_from = qc.copied_from
         # a reason that goes with a poor grade stays tied to it, as if chosen here: counts lowered, it goes away
         # (only with a poor grade: chosen with a better one, it was the user's own choice and is kept)

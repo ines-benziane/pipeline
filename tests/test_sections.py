@@ -69,3 +69,55 @@ def test_acquisition_proposes_the_segments(root):
     assert list(section.acquisition_id_entry["values"]) == ["thighs", "legs"]
     section.acquisition_id_entry.set("legs")
     assert section.to_kwargs()["acquisition_id"] == {None: {"legs": None}}
+
+
+# --- segmentation: automatic (museg-ai) or manual (a folder chosen by the user)
+
+def _manual(section, folder="/data/seg"):
+    section.segmentation_entry.set("Manuelle")
+    section._on_segmentation_choice()
+    section.seg_dir_entry.insert(0, folder)
+    return section
+
+
+def test_automatic_by_default_no_folder_is_passed_on(root):
+    kwargs = _filled(root).to_kwargs()
+
+    assert kwargs["ext_seg"] is None
+    assert str(_filled(root).seg_dir_entry.cget("state")) == "disabled"
+
+
+def test_manual_passes_the_folder_on_and_not_the_segmentation_series(root):
+    section = _filled(root)
+    section.seg_series_entry.insert(0, "16,17")
+
+    kwargs = _manual(section).to_kwargs()
+
+    assert kwargs["ext_seg"] == Path("/data/seg")
+    assert kwargs["seg_series"] is None
+    assert str(section.seg_series_entry.cget("state")) == "disabled"
+
+
+def test_manual_without_a_folder_is_refused(root):
+    section = _manual(_filled(root), folder="")
+
+    assert "Dossier de segmentation" in section.validate()
+
+
+def test_back_to_automatic_forgets_the_folder(root):
+    section = _manual(_filled(root))
+    section.segmentation_entry.set("Automatique")
+    section._on_segmentation_choice()
+
+    assert section.validate() is None
+    assert section.to_kwargs()["ext_seg"] is None
+
+
+def test_clear_goes_back_to_automatic_and_empties_the_folder(root):
+    section = _manual(_filled(root))
+
+    section.clear()
+
+    assert section.segmentation_entry.get() == "Automatique"
+    assert section.seg_dir_entry.get() == ""
+    assert str(section.seg_series_entry.cget("state")) == "normal"

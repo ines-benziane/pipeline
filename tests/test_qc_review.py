@@ -173,3 +173,46 @@ def test_copy_entries_leaves_the_target_unchanged():
     target = make_qc(map_decision=None)
     copy_entries(make_qc(), target)
     assert target.map.decision is None and target.copied_from is None
+
+
+# --- manual segmentation: only the map part is checked; T2 shift: an information, never blocking
+
+def test_a_manual_segmentation_needs_only_the_map_part():
+    qc = make_qc(seg_decision=None, manual_segmentation=True)
+
+    assert check_complete(qc, GRADE_RULES) == []
+
+
+def test_a_manual_segmentation_still_needs_the_map_decision():
+    qc = make_qc(map_decision=None, seg_decision=None, manual_segmentation=True)
+
+    assert check_complete(qc, GRADE_RULES) == ["Mapping : no decision."]
+
+
+def test_a_manual_segmentation_is_shown_whatever_its_segmentation_entries():
+    qc = make_qc(seg_decision=SegmentationDecision.REJECTED, seg_reason="x", manual_segmentation=True)
+
+    assert section_plan(qc).fate is SectionFate.SHOWN
+
+
+def test_a_manual_segmentation_still_follows_the_map_decision():
+    qc = make_qc(map_decision=MapDecision.REJECTED, map_reason="swap", seg_decision=None, manual_segmentation=True)
+
+    assert section_plan(qc).fate is SectionFate.REMOVED
+
+
+@pytest.mark.parametrize("shifted", [None, False, True])
+def test_the_t2_shift_never_blocks_nor_removes(shifted):
+    qc = make_qc(method="t2map_3exp", biomarker="T2")
+    qc = replace(qc, segmentation=replace(qc.segmentation, shifted=shifted))
+
+    assert check_complete(qc, GRADE_RULES) == []
+    assert section_plan(qc).fate is SectionFate.SHOWN
+
+
+def test_the_shift_answer_is_never_copied_from_another_block():
+    source = make_qc(qc_id="ff")
+    source = replace(source, segmentation=replace(source.segmentation, shifted=True))
+    target = make_qc(qc_id="t2", method="t2map_3exp", biomarker="T2")
+
+    assert copy_entries(source, target).segmentation.shifted is None

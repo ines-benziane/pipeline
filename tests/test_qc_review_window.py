@@ -4,6 +4,7 @@ Skipped where no display is available (e.g. over plain SSH on the station)."""
 
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 import tkinter as tk
 
@@ -513,3 +514,60 @@ def test_a_resumed_draft_keeps_a_reason_chosen_with_a_good_grade(root, runs, tmp
     block = _poor_draft_reopened(root, tmp_path, window, reason=qrw.TOO_MANY_ERRORS, small=1)
     block.counts["small"].set("2")
     assert (block.seg_decision.get(), block.seg_reason.get()) == (SegmentationDecision.REJECTED.value, qrw.TOO_MANY_ERRORS)
+
+
+# --- T2 shift against the Dixon (an information, never blocking); manual segmentation (only the map part)
+
+def test_only_the_automatic_t2_asks_for_a_shift(window):
+    assert _block(window, "thighs", "t2map_3exp").asks_shift
+    assert not _block(window, "thighs", "dixon3pt").asks_shift
+
+
+@pytest.mark.parametrize("answer, saved", [("yes", True), ("no", False), ("", None)])
+def test_the_shift_answer_is_saved_and_never_blocks(window, tmp_path, answer, saved):
+    block = _block(window, "thighs", "t2map_3exp")
+    _fill(block)
+    block.shift.set(answer)
+    window._validate()
+
+    [qc] = _store(tmp_path).list_for_block(EXAM, "thighs", "t2map_3exp")
+    assert (qc.status, qc.segmentation.shifted) == (ReviewStatus.VALIDATED, saved)
+
+
+def test_a_draft_brings_its_shift_answer_back(window):
+    block = _block(window, "thighs", "t2map_3exp")
+    _fill(block)
+    block.shift.set("yes")
+    draft = block.to_qc(ReviewStatus.DRAFT, "tech", datetime(2026, 12, 15))
+
+    block.shift.set("")
+    block.resume(draft)
+
+    assert block.shift.get() == "yes"
+
+
+@pytest.fixture
+def manual_t2(runs, tmp_path):
+    """The thighs T2 run was made with a manual segmentation (folder chosen in the section)."""
+    FileJobStore(tmp_path / "jobs").save(Job(
+        exam_id=EXAM, source_dir="src", segment="thighs", method_name="t2map_3exp", series=[1],
+        state=JobState.RESULTS_READY, job_id=f"{EXAM}-20261126-090100-bbbb", ext_seg=Path("seg/ROI_T2")))
+
+
+def test_a_manual_segmentation_is_validated_with_the_map_part_only(root, manual_t2, tmp_path, dialogs):
+    window = _open(root, tmp_path)
+    block = _block(window, "thighs", "t2map_3exp")
+    assert block.manual and not block.asks_shift
+    block.map_decision.set(MapDecision.COMPLETE.value)      # nothing entered in the segmentation part
+    window._validate()
+
+    [qc] = _store(tmp_path).list_for_block(EXAM, "thighs", "t2map_3exp")
+    assert (qc.status, qc.manual_segmentation) == (ReviewStatus.VALIDATED, True)
+
+
+def test_a_manual_segmentation_hides_the_segmentation_part(root, manual_t2, tmp_path, dialogs):
+    window = _open(root, tmp_path)
+    block = _block(window, "thighs", "t2map_3exp")
+    shown = [w for w in block.frame.grid_slaves() if int(w.grid_info()["row"]) in (3, 4)]
+
+    assert [w.cget("text") for w in shown] == ["Segmentation manuelle (ROI_T2) : pas de contrôle de segmentation"]

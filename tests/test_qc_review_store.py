@@ -197,3 +197,18 @@ def test_a_write_cut_short_leaves_the_results_whole(store, tmp_path, monkeypatch
         store.save(full_qc())
     assert (tmp_path / "workdirs" / "job_ff" / _name()).read_text(encoding="utf-8") == before
     assert store.list_for_block("EX", "thighs", "dixon3pt") == []
+
+
+def test_a_qc_written_before_the_new_questions_reads_with_their_defaults(tmp_path):
+    from adapters.storage.file_qc_review_store import _qc_from_dict, _to_json_value
+    import json
+    from dataclasses import asdict
+    from tests.test_qc_review import make_qc
+
+    data = json.loads(json.dumps(asdict(make_qc()), default=_to_json_value))
+    del data["manual_segmentation"], data["segmentation"]["shifted"]      # as in the QCs already on the share
+
+    qc = _qc_from_dict(data)
+
+    assert qc.manual_segmentation is False
+    assert qc.segmentation.shifted is None
