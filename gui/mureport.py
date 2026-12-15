@@ -57,11 +57,14 @@ class MainApp():
         # one QC store for every window: the results files it has read stay in memory (they are large, on the share)
         self.qc_store = FileQCReviewStore()
 
+        self._closed = False   # True once the window is closed: what the background threads send back is dropped
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
         self.session = ReportSession(
             on_progress=self._set_status,
-            on_section_status=lambda section, status: self.root.after(0, section.set_status, status),
-            on_done=lambda error: self.root.after(0, self._finish, error),
-            on_report_done=lambda error, pdf_path: self.root.after(0, self._finish_report, error, pdf_path),
+            on_section_status=lambda section, status: self._later(section.set_status, status),
+            on_done=lambda error: self._later(self._finish, error),
+            on_report_done=lambda error, pdf_path: self._later(self._finish_report, error, pdf_path),
         )
 
         self.root.option_add("*Font", ("Helvetica", 14))
@@ -188,13 +191,36 @@ class MainApp():
         self._review_status_var = tk.StringVar(value="")
         tk.Label(self.footer, textvariable=self._review_status_var, anchor="w", bg=BG).pack(fill=tk.X, padx=10, pady=(0, 6))
 
+    def _later(self, func, *args):
+        """Call func(*args) on the Tk thread (from a background thread too). Nothing once the window is closed:
+        a Run or a report still finishing would otherwise show its message in a window that no longer exists."""
+        if self._closed:
+            return
+        try:
+            self.root.after(0, lambda: None if self._closed else func(*args))
+        except (RuntimeError, tk.TclError):     # window destroyed between the test and the call
+            pass
+
+    def _busy(self):
+        """True while a Run, a report, a prior exam or a swap correction is being computed (Run button off)."""
+        return str(self._run_btn["state"]) == "disabled"
+
+    def _on_close(self):
+        """The window's cross: if something is being computed, say it will be interrupted and ask first."""
+        if self._busy() and not messagebox.askyesno(
+                "Fermer MuReport", "Un calcul est en cours (Run, rapport ou correction).\n"
+                "Fermer MuReport l'interrompt : il faudra le relancer.\n\nFermer quand même ?", parent=self.root):
+            return
+        self._closed = True
+        self.root.destroy()
+
     def _set_status(self, text: str):
         """Update the status label of the sections and Run (thread-safe)."""
-        self.root.after(0, lambda: self._status_var.set(text))
+        self._later(self._status_var.set, text)
 
     def _set_review_status(self, text: str):
         """Update the status label of the bottom part: QC, doctor's note, report (thread-safe)."""
-        self.root.after(0, lambda: self._review_status_var.set(text))
+        self._later(self._review_status_var.set, text)
 
     def _review_exam_id(self):
         """The exam of the bottom part: the Exam ID typed there, else the one all the sections share

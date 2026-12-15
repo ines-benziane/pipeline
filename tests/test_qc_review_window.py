@@ -472,3 +472,44 @@ def test_validating_the_other_blocks_leaves_a_folded_one_alone(root, runs, tmp_p
     _fill(_block(again, "thighs", "t2map_3exp"))
     again._validate()
     assert len(_store(tmp_path).list_for_block(EXAM, "thighs", "dixon3pt")) == 1
+
+
+def test_copy_into_a_folded_block_unfolds_it_first(root, runs, tmp_path, dialogs, window):
+    again = _validated_then_reopened(root, tmp_path, window)
+    folded = _block(again, "thighs", "dixon3pt")
+    _fill(_block(again, "thighs", "t2map_3exp"), map_decision=MapDecision.LEFT_ONLY)
+    folded.copy_btn.invoke()
+    assert not folded.folded                                        # what will be validated is seen
+    assert folded.map_decision.get() == MapDecision.LEFT_ONLY.value
+
+
+def test_what_is_missing_is_said_in_french(window, dialogs):
+    _block(window, "thighs", "dixon3pt").map_decision.set(MapDecision.COMPLETE.value)   # no segmentation decision
+    window._validate()
+    kind, message = dialogs[-1]
+    assert kind == "showwarning" and "Segmentation : aucune décision." in message and "no decision" not in message
+
+
+def _poor_draft_reopened(root, tmp_path, window, reason=None, **counts):
+    block = _block(window, "thighs", "dixon3pt")
+    for size, value in counts.items():
+        block.counts[size].set(str(value))
+    if reason is not None:
+        block.seg_decision.set(SegmentationDecision.REJECTED.value)
+        block.seg_reason.set(reason)
+    window._save_drafts()
+    qrw._open_windows.clear()
+    return _block(_open(root, tmp_path), "thighs", "dixon3pt")
+
+
+def test_a_resumed_draft_rejected_by_its_grade_comes_back_when_the_counts_go_down(root, runs, tmp_path, dialogs, window):
+    block = _poor_draft_reopened(root, tmp_path, window, large=1)
+    assert block.seg_reason.get() == qrw.LARGE_ERROR
+    block.counts["large"].set("0")
+    assert (block.seg_decision.get(), block.seg_reason.get()) == ("", "")
+
+
+def test_a_resumed_draft_keeps_a_reason_chosen_with_a_good_grade(root, runs, tmp_path, dialogs, window):
+    block = _poor_draft_reopened(root, tmp_path, window, reason=qrw.TOO_MANY_ERRORS, small=1)
+    block.counts["small"].set("2")
+    assert (block.seg_decision.get(), block.seg_reason.get()) == (SegmentationDecision.REJECTED.value, qrw.TOO_MANY_ERRORS)

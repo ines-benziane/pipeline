@@ -76,6 +76,15 @@ SWAP_HINT = ("Le swap se corrige avec le bouton Corriger un swap de ce bloc, du 
 LARGE_ERROR = "Au moins une erreur large"
 TOO_MANY_ERRORS = "Trop d'erreurs"
 SEG_REASONS = ["", LARGE_ERROR, TOO_MANY_ERRORS, "Segment mal identifié", "Autre"]
+AUTO_REASONS = (LARGE_ERROR, TOO_MANY_ERRORS)   # reasons a poor grade chooses itself
+# what check_complete (the QC core) says is missing, in French; a message not listed is shown as it is
+MISSING_FR = {
+    "Mapping : no decision.": "Cartographie : aucune décision.",
+    "Mapping : reason is mandatory for this decision.": "Cartographie : motif obligatoire pour cette décision.",
+    "Segmentation : no decision.": "Segmentation : aucune décision.",
+    "Segmentation : reason is mandatory for this decision.": "Segmentation : motif obligatoire pour cette décision.",
+    "Segmentation : 'poor' grade can't be accepted.": "Segmentation : une note POOR ne peut pas être acceptée.",
+}
 MENTIONS = {Mention.NOT_CHECKED: "non contrôlée", Mention.MAP_UNUSABLE: "cartographie non exploitable",
             Mention.SEGMENTATION_TO_REDO: "segmentation à refaire",
             Mention.SIDE_REMOVED: "un seul côté exploitable (section entière retirée pour l'instant)"}
@@ -504,6 +513,10 @@ class BlockForm:
         self.seg_comment.set(qc.segmentation.comment)
         self.errors = list(qc.segmentation.errors)
         self.copied_from = qc.copied_from
+        # a reason that goes with a poor grade stays tied to it, as if chosen here: counts lowered, it goes away
+        # (only with a poor grade: chosen with a better one, it was the user's own choice and is kept)
+        poor = grade(qc.segmentation.counts, GRADE_RULES) is Grade.POOR
+        self._auto_reason = qc.segmentation.reason if poor and qc.segmentation.reason in AUTO_REASONS else None
         self._note.config(text=note)
         self._ready = True
         self._show_errors()
@@ -710,6 +723,8 @@ class QCReviewWindow:
             messagebox.showinfo("Copier", "L'autre bloc de ce segment n'a pas de run : rien à copier.", parent=self.top)
             return
         source = sources[0]
+        if target.folded:     # copying redoes the QC of this block: it is shown whole, so what is validated is seen
+            target.unfold()
         entries = (source.validated if source.validated is not None and not source.touched()
                    else source.to_qc(ReviewStatus.DRAFT, self.author, self.started_at))
         copied = copy_entries(entries, target.to_qc(ReviewStatus.DRAFT, self.author, self.started_at))
@@ -803,7 +818,7 @@ class QCReviewWindow:
         to_save, problems = [], []
         for block in self._filled_blocks():
             qc = block.to_qc(ReviewStatus.VALIDATED, self.author, self.started_at, now, duration_s)
-            missing = check_complete(qc, GRADE_RULES)
+            missing = [MISSING_FR.get(text, text) for text in check_complete(qc, GRADE_RULES)]
             if missing:
                 problems.append(f"{block.title} :\n  - " + "\n  - ".join(missing))
             else:
