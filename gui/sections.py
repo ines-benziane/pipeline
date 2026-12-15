@@ -5,7 +5,7 @@ from tkinter import ttk, filedialog
 from runner import methods_registry
 from runner.parsing import parse_acquisition, parse_method, parse_series
 from series_picker import open_series_picker, series_problems
-from exam_search_window import open_exam_search
+from exam_search_window import complete_exam_id, open_exam_search
 from widgets import in_background, make_shadow_button
 
 
@@ -51,6 +51,9 @@ class SectionForm:
         self.acquisition_id_entry.bind("<<ComboboxSelected>>", lambda event: self.refresh_title(), add="+")
         for entry in (self.exam_id_entry, self.series_entry, self.seg_series_entry):
             entry.bind("<FocusOut>", lambda event: self.check_series(), add="+")
+        # only the start of the Exam ID typed ("CL2WH"): completed from the PACS when the field is left
+        for event in ("<FocusOut>", "<Return>"):
+            self.exam_id_entry.bind(event, lambda event: self.complete_exam_id(), add="+")
 
     def display_name(self):
         """Human-readable label for this section, e.g. 'dixon3pt (thighs)'."""
@@ -165,6 +168,11 @@ class SectionForm:
             from adapters.pacs.pacs_exam_catalog import PacsExamCatalog
             self.catalog = PacsExamCatalog()
         return self.catalog
+
+    def complete_exam_id(self):
+        """The start of an Exam ID typed: the PACS completes it (in the background), then the series are checked."""
+        complete_exam_id(self.wrapper, (id(self), "Exam ID"), self.exam_id_entry, self._pacs(),
+                         self.show_series_line, self.check_series)
 
     def search_exam(self, entry):
         """Exam ID not known in full: search the PACS (name + birth date, or start of the ID); fills the field."""
