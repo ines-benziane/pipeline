@@ -98,14 +98,14 @@ class SectionForm:
         """Return an error string if required fields are missing, else None."""
         required = {
             "Exam ID": self.exam_id_entry,
-            "Method": self.method_entry,
+            "Méthode": self.method_entry,
             "Acquisition ID": self.acquisition_id_entry,
-            "Output directory": self.output_dir_entry,
-            "Series": self.series_entry,
+            "Dossier de sortie": self.output_dir_entry,
+            "Séries": self.series_entry,
         }
         missing = [label for label, entry in required.items() if not self.get_value(entry)]
         if missing:
-            return "Missing fields : " + ", ".join(missing)
+            return "Champs manquants : " + ", ".join(missing)
         return None
 
     def to_kwargs(self):
@@ -279,7 +279,7 @@ class SectionForm:
             entry.grid(row=row, column=1, sticky="ew", pady=3)
             if browse:
                 browse_container, _ = make_shadow_button(
-                    frame, "Browse", (lambda e=entry: self._browse_dir(e)),
+                    frame, "Parcourir", (lambda e=entry: self._browse_dir(e)),
                     bg="#e4e6e9", fg="#2c3e50", active_bg="#d3d6da",
                 )
                 browse_container.grid(row=row, column=2, padx=(7, 0), pady=3)
@@ -305,25 +305,25 @@ class SectionForm:
             return var
 
         self.exam_id_entry = add_entry(0, "Exam ID")
-        self.source_dir_entry = add_entry(0, "Source directory", browse=True)
-        self._add_placeholder(self.source_dir_entry, "empty = PACS")
-        self.method_entry = add_entry(0, "Method", list(methods_registry.list_methods().keys()))
+        self.source_dir_entry = add_entry(0, "Dossier source", browse=True)
+        self._add_placeholder(self.source_dir_entry, "vide = PACS")
+        self.method_entry = add_entry(0, "Méthode", list(methods_registry.list_methods().keys()))
         self.acquisition_id_entry = add_entry(0, "Acquisition ID")
         self._add_placeholder(self.acquisition_id_entry, "segment:side:acquisition")
 
-        self.output_dir_entry = add_entry(1, "Output directory", browse=True)
-        self.series_entry = add_entry(1, "Series", button=("Choisir", lambda e: self.pick_series(e, "Series")))
+        self.output_dir_entry = add_entry(1, "Dossier de sortie", browse=True)
+        self.series_entry = add_entry(1, "Séries", button=("Choisir", lambda e: self.pick_series(e, "Séries")))
         self.date_entry = add_entry(1, "Date")
-        self.qc_mode_entry = add_entry(1, "Quality check mode", ["off","checkpoint","global"])
+        self.qc_mode_entry = add_entry(1, "Mode QC", ["off","checkpoint","global"])
 
-        self.seg_series_entry = add_entry(2, "Segmentation series",
-                                          button=("Choisir", lambda e: self.pick_series(e, "Segmentation series")))
+        self.seg_series_entry = add_entry(2, "Séries de segmentation",
+                                          button=("Choisir", lambda e: self.pick_series(e, "Séries de segmentation")))
         self.action_entry = add_entry(2, "Correction (Dixon)", list(CORRECTIONS))
         self.action_entry.config(state="readonly", width=36)
         self.action_entry.set(NO_CORRECTION)
         self.debug_var = add_checkbox(2, "Debug")
-        self.open_qc_var = add_checkbox(2, "Open QC folder")
-        self.multicenter_var = add_checkbox(2, "Multicenter")
+        self.open_qc_var = add_checkbox(2, "Ouvrir le dossier QC")
+        self.multicenter_var = add_checkbox(2, "Multicentre")
 
     def _load_defaults(self):
         """Pre-fill the fields with default data."""

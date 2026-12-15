@@ -100,8 +100,8 @@ def test_series_from_a_source_directory_are_not_checked_against_the_pacs(section
 # --- the picker
 
 def test_ticking_the_t2_fills_the_field_and_its_uid_goes_to_the_run(section):
-    section.pick_series(section.series_entry, "Series")
-    picker = sp._open_windows[(id(section), "Series")]
+    section.pick_series(section.series_entry, "Séries")
+    picker = sp._open_windows[(id(section), "Séries")]
     for summary, var in picker.rows:
         var.set(summary.series_instance_uid == "1.2.t2")
     picker._use()
@@ -113,8 +113,8 @@ def test_ticking_the_t2_fills_the_field_and_its_uid_goes_to_the_run(section):
 
 def test_a_number_used_twice_is_never_ticked_at_random(section):
     _type(section.series_entry, "13,18")
-    section.pick_series(section.series_entry, "Series")
-    picker = sp._open_windows[(id(section), "Series")]
+    section.pick_series(section.series_entry, "Séries")
+    picker = sp._open_windows[(id(section), "Séries")]
     try:
         ticked = [summary.series_instance_uid for summary, var in picker.rows if var.get()]
         assert ticked == ["1.2.s18"]
@@ -125,8 +125,8 @@ def test_a_number_used_twice_is_never_ticked_at_random(section):
 def test_the_same_number_ticked_in_both_studies_is_refused(section, monkeypatch):
     shown = []
     monkeypatch.setattr(sp.messagebox, "showwarning", lambda *a, **kw: shown.append(a))
-    section.pick_series(section.series_entry, "Series")
-    picker = sp._open_windows[(id(section), "Series")]
+    section.pick_series(section.series_entry, "Séries")
+    picker = sp._open_windows[(id(section), "Séries")]
     try:
         for summary, var in picker.rows:
             var.set(summary.series_id == "13")
@@ -139,7 +139,7 @@ def test_the_same_number_ticked_in_both_studies_is_refused(section, monkeypatch)
 def test_no_exam_id_no_picker(tk_root):
     section = sec.SectionForm(tk_root, catalog=FakeCatalog())
     try:
-        section.pick_series(section.series_entry, "Series")
+        section.pick_series(section.series_entry, "Séries")
         assert sp._open_windows == {} and "Exam ID" in section.series_line.cget("text")
     finally:
         section.wrapper.destroy()

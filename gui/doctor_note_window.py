@@ -105,9 +105,9 @@ class NoteTab:
 
     def status_text(self):
         if self.run_id is None:
-            where = "Pas de résultat pour ce bloc : la note paraîtra sous « Pas de résultat pour cet examen »."
+            where = "Pas de résultat pour ce bloc : la note paraîtra sous 'Pas de résultat pour cet examen'."
         elif not self.shown:
-            where = "QC de ce bloc non validé ou rejeté : la note paraîtra sous « Pas de résultat pour cet examen »."
+            where = "QC de ce bloc non validé ou rejeté : la note paraîtra sous 'Pas de résultat pour cet examen'."
         else:
             where = f"La note paraîtra sous la section {self.title} (run {self.run_id})."
         if self._recalculated():

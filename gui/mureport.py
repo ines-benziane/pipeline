@@ -79,7 +79,7 @@ class MainApp():
         sections_actions = tk.Frame(scroll.inner, bg=BG)
         sections_actions.pack(pady=(0, 6))
         self._add_section_btn = tk.Button(
-            sections_actions, text="+ Add section",
+            sections_actions, text="+ Ajouter une section",
             command=self._add_section,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         )
@@ -120,7 +120,7 @@ class MainApp():
     def _remove_section(self, section):
         """Destroy a section's widgets and stop tracking it. Always keep at least one."""
         if len(self.sections) <= 1:
-            self._set_status("You must keep at least one section.")
+            self._set_status("Il faut garder au moins une section.")
             return
         section.wrapper.destroy()
         self.sections.remove(section)
@@ -134,7 +134,7 @@ class MainApp():
         )
         self._progress.pack(fill=tk.X)
 
-        self._status_var = tk.StringVar(value="Ready.")
+        self._status_var = tk.StringVar(value="Prêt.")
         tk.Label(self.footer, textvariable=self._status_var, anchor="w").pack(fill=tk.X, padx=10, pady=(0, 6))
 
         run_container, self._run_btn = make_shadow_button(
@@ -145,17 +145,17 @@ class MainApp():
 
         report_frame = tk.Frame(self.footer, bg=BG)
         report_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
-        tk.Label(report_frame, text="Exam ID (QC, note, report)", bg=BG).pack(side=tk.LEFT)
+        tk.Label(report_frame, text="Exam ID (QC, note, rapport)", bg=BG).pack(side=tk.LEFT)
         self._exam_id_entry = tk.Entry(report_frame, width=15)
         self._exam_id_entry.pack(side=tk.LEFT, padx=(6, 12))
-        tk.Label(report_frame, text="Report output directory", bg=BG).pack(side=tk.LEFT)
+        tk.Label(report_frame, text="Dossier du rapport", bg=BG).pack(side=tk.LEFT)
         self._report_dir_entry = tk.Entry(report_frame, width=40)
         self._report_dir_entry.pack(side=tk.LEFT, padx=(6, 4))
         tk.Button(
-            report_frame, text="Browse", command=self._browse_report_dir,
+            report_frame, text="Parcourir", command=self._browse_report_dir,
             bg="#e4e6e9", fg=PRIMARY, relief="flat",
         ).pack(side=tk.LEFT)
-        tk.Label(report_frame, text="Language", bg=BG).pack(side=tk.LEFT, padx=(12, 0))
+        tk.Label(report_frame, text="Langue", bg=BG).pack(side=tk.LEFT, padx=(12, 0))
         self._report_lang = ttk.Combobox(report_frame, values=["fr", "en"], width=4, state="readonly")
         self._report_lang.set("fr")     # French by default, English on demand
         self._report_lang.pack(side=tk.LEFT, padx=(6, 0))
@@ -177,7 +177,7 @@ class MainApp():
         ).pack(side=tk.LEFT, padx=(8, 0))
 
         report_container, self._report_btn = make_shadow_button(
-            self.footer, "Generate report", self._on_generate_report,
+            self.footer, "Générer le rapport", self._on_generate_report,
             bg=PRIMARY, fg="white", active_bg="#1a252f", width=22,
         )
         report_container.pack(pady=(0, 4))
@@ -216,7 +216,7 @@ class MainApp():
         """Open the QC window on the exam of the bottom part (no section needed)."""
         exam_id = self._review_exam_id()
         if not exam_id:
-            self._set_review_status("Missing field: Exam ID (QC, note, report)")
+            self._set_review_status("Champ manquant : Exam ID (QC, note, rapport)")
             return
         self._set_review_status("")
         open_qc_review(self.root, exam_id, store=self.qc_store, busy=self._review_busy,
@@ -235,7 +235,7 @@ class MainApp():
             for button in (self._run_btn, self._add_section_btn, self._report_btn):
                 button.config(state="normal")
             if error is not None:
-                self._set_review_status("Error, see message")
+                self._set_review_status("Erreur, voir le message")
                 messagebox.showerror("Refaire avec un swap", f"{title} :\n{type(error).__name__}: {error}",
                                      parent=self.root)
                 return
@@ -249,7 +249,7 @@ class MainApp():
         """Open the doctor's note window on the exam of the bottom part."""
         exam_id = self._review_exam_id()
         if not exam_id:
-            self._set_review_status("Missing field: Exam ID (QC, note, report)")
+            self._set_review_status("Champ manquant : Exam ID (QC, note, rapport)")
             return
         self._set_review_status("")
         open_doctor_note_window(self.root, exam_id, qc_store=self.qc_store)
@@ -258,7 +258,7 @@ class MainApp():
         """Door 1: prior exam of the exam of the sections; the current exam's series are those of the sections."""
         exam_id = self.session.shared_exam_id(self.sections)
         if not exam_id:
-            self._set_status("Prior exam: every section needs the same Exam ID.")
+            self._set_status("Antécédent : toutes les sections doivent avoir le même Exam ID.")
             return
         self._set_status("")
         open_prior_exam_window(self.root, exam_id, self._series_of_sections(), qc_store=self.qc_store,
@@ -302,7 +302,7 @@ class MainApp():
         """Door 2: prior exam of the exam of the bottom part; the current exam's series are those of its runs."""
         exam_id = self._review_exam_id()
         if not exam_id:
-            self._set_review_status("Missing field: Exam ID (QC, note, report)")
+            self._set_review_status("Champ manquant : Exam ID (QC, note, rapport)")
             return
         self._set_review_status("")
         current = current_series_from_runs(exam_id, self.qc_store, FileJobStore())
@@ -313,16 +313,16 @@ class MainApp():
         Report output directory (else the first section's Output directory)."""
         output_dir = self._report_dir_entry.get().strip() or self.sections[0].output_dir_entry.get().strip()
         if not output_dir:
-            self._set_review_status("Missing field: Report output directory (where the prior exam's QC images go)")
-            messagebox.showwarning("Prior exam", "Fill in Report output directory, then click Antécédent again: "
-                                   "the choice is saved.", parent=self.root)
+            self._set_review_status("Champ manquant : Dossier du rapport (où vont les images de QC de l'antérieur)")
+            messagebox.showwarning("Antécédent", "Remplis Dossier du rapport, puis clique à nouveau Antécédent : "
+                                   "le choix est gardé.", parent=self.root)
             return
         self._prior_running = True
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
         self._report_btn.config(state="disabled")
         self._set_review_status("")
-        self._review_busy.show(f"Computing the prior exam of {exam_id}, please wait (do not close MuReport)...")
+        self._review_busy.show(f"Calcul de l'antérieur de {exam_id}, patiente (ne ferme pas MuReport)...")
         self.session.run_prior_exam(exam_id, output_dir)
 
     def _on_manage(self):
@@ -345,13 +345,13 @@ class MainApp():
         self._add_section_btn.config(state="normal")
         prior_only, self._prior_running = getattr(self, "_prior_running", False), False
         if error:
-            (self._set_review_status if prior_only else self._set_status)("Error, see message")
-            messagebox.showerror("Error", error, parent=self.root)
+            (self._set_review_status if prior_only else self._set_status)("Erreur, voir le message")
+            messagebox.showerror("Erreur", error, parent=self.root)
         elif prior_only:
             self._report_btn.config(state="normal")
-            self._set_review_status("Prior exam computed: check it in Contrôle qualité, then generate the report.")
+            self._set_review_status("Antérieur calculé : contrôle-le dans Contrôle qualité, puis génère le rapport.")
         else:
-            self._set_status("All sections done.")
+            self._set_status("Toutes les sections sont terminées.")
             self._show_prior_lines()      # blocks of the prior exam computed by this Run: now "déjà calculé"
             self._report_btn.config(state="normal")
             exam_id = self.session.shared_exam_id(self.sections)
@@ -363,11 +363,11 @@ class MainApp():
         """Validate exam_id + report dir, then show what the report will contain; the user generates it there."""
         exam_id = self._review_exam_id()
         report_dir = self._report_dir_entry.get().strip()
-        missing = [name for name, value in [("Exam ID", exam_id), ("Report output directory", report_dir)] if not value]
+        missing = [name for name, value in [("Exam ID", exam_id), ("Dossier du rapport", report_dir)] if not value]
         if missing:     # also reached right after a QC validation: a dialog, the status bar is easy to miss
-            self._set_review_status("Missing field: " + ", ".join(missing))
-            saved = "\nThe QC you just validated is saved." if after_qc else ""
-            messagebox.showwarning("Report", "Fill in " + " and ".join(missing) + ", then click Generate report."
+            self._set_review_status("Champ manquant : " + ", ".join(missing))
+            saved = "\nLe QC que tu viens de valider est enregistré." if after_qc else ""
+            messagebox.showwarning("Rapport", "Remplis " + " et ".join(missing) + ", puis clique Générer le rapport."
                                    + saved, parent=self.root)
             return
         open_report_plan_window(self.root, exam_id, lambda exam_id: self._start_report(exam_id, report_dir),
@@ -379,7 +379,7 @@ class MainApp():
         self._run_btn.config(state="disabled")
         self._add_section_btn.config(state="disabled")
         self._set_review_status("")
-        self._review_busy.show("Generating the report, please wait (do not close MuReport)...")
+        self._review_busy.show("Génération du rapport, patiente (ne ferme pas MuReport)...")
         self.session.generate_report(exam_id, report_dir, self._report_lang.get())
 
     def _finish_report(self, error, pdf_path):
@@ -389,11 +389,11 @@ class MainApp():
         self._add_section_btn.config(state="normal")
         self._report_btn.config(state="normal")
         if error:
-            self._set_review_status("Error, see message")
-            messagebox.showerror("Error", error, parent=self.root)
+            self._set_review_status("Erreur, voir le message")
+            messagebox.showerror("Erreur", error, parent=self.root)
         else:
-            self._set_review_status(f"Report generated: {pdf_path}")
-            messagebox.showinfo("Report", f"The report is ready:\n{pdf_path}", parent=self.root)
+            self._set_review_status(f"Rapport généré : {pdf_path}")
+            messagebox.showinfo("Rapport", f"Le rapport est prêt :\n{pdf_path}", parent=self.root)
 
 
 def copy_exam_and_output(previous, section):

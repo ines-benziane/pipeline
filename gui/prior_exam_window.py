@@ -38,8 +38,8 @@ PROBLEMS = {SeriesProblem.MISSING: "Séries introuvables dans l'examen antérieu
 _open_windows = {}   # exam_id -> its window while it is open: one window per exam
 
 
-NO_BLOCK_BEFORE_RUN = ("Aucun bloc dans les sections : remplis au moins une section (Method, Acquisition ID, "
-                       "Series). Pour un examen déjà calculé, utilise le bouton « Antécédent » en bas.")
+NO_BLOCK_BEFORE_RUN = ("Aucun bloc dans les sections : remplis au moins une section (Méthode, Acquisition ID, "
+                       "Séries). Pour un examen déjà calculé, utilise le bouton Antécédent en bas.")
 NO_BLOCK_AFTER_RUN = "Aucun résultat récent pour cet examen : lance d'abord son calcul (Run)."
 
 
