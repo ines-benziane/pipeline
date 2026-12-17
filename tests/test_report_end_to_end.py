@@ -15,11 +15,13 @@ import re
 from pathlib import Path
 
 import pytest
+import weasyprint
 
 from adapters.report.medical_report_generator import MedicalReportGenerator
 from adapters.pacs.patient_identity import PatientIdentityError
 from medical_report.comment_generator import select_comment
-from medical_report.section_generator.src.domain.report_muscles import abbr, muscle_ids
+from medical_report.section_generator import generate_pdf
+from medical_report.section_generator.src.domain.report_muscles import EXCLUDED_MUSCLES, abbr, muscle_ids
 from qc_helpers import store_with_validated
 
 FIXTURES = Path(__file__).parent / "fixtures" / "report"
@@ -28,7 +30,7 @@ SECTIONS = [("FF", "legs", "dixon3pt"), ("T2", "legs", "t2map_3exp"),
             ("FF", "thighs", "dixon3pt"), ("T2", "thighs", "t2map_3exp")]
 # muscles of the value tables = every muscle of the report list (src/domain/report_muscles.py)
 TABLE_MUSCLES = {segment: muscle_ids(segment) for segment in ("legs", "thighs")}
-SIDE_LABELS = {"L": "Gauche (L)", "R": "Droite (R)"}
+SIDE_LABELS = {"L": "Gauche (G)", "R": "Droite (D)"}
 BLOCKS = [(segment, method) for _, segment, method in SECTIONS]
 
 
@@ -69,7 +71,7 @@ def report(tmp_path_factory):
 
 
 def _side_tables(html, side):
-    """Text of every per-side value table ('Gauche (L)' / 'Droite (R)' header + table)."""
+    """Text of every per-side value table ('Gauche (G)' / 'Droite (D)' header + table)."""
     label = re.escape(SIDE_LABELS[side])
     blocks = re.findall(rf"<h5[^>]*>\s*{label}\s*</h5>\s*<table.*?</table>", html, flags=re.S)
     return [_text(b) for b in blocks]
@@ -153,11 +155,41 @@ def test_exam_identifier_printed(report):
     assert EXAM_ID in _text(report[1])
 
 
+def test_the_patient_is_named_at_the_top_of_every_page(report):
+    """Doctors' request (2026-12): a page lost on its own still says which patient and which exam it belongs to.
+    Full header on page 1, a light one (no street address) on the next ones."""
+    css = Path(generate_pdf.__file__).parent / "styles" / "report_styles.css"
+    pages = weasyprint.HTML(string=report[1], base_url=str(css.parent.parent)).render(stylesheets=[str(css)]).pages
+    assert len(pages) > 1
+    for number, page in enumerate(pages, start=1):
+        top = " ".join(box.text for box in page._page_box.descendants()
+                       if hasattr(box, "text") and box.position_y < (200 if number == 1 else 130))   # px
+        for expected in (IDENTITY["patient_name"], IDENTITY["birth_date"], "01/01/2020", "Compte-rendu d'examen"):
+            assert expected in top
+        assert ("75013 Paris" in top) == (number == 1)
+
+
+def test_slices_are_in_radiological_view(report):
+    """Doctors' request (2026-12): the patient's right on the left. The outlines of the JSON already are (right side
+    at small x), so they are drawn as they are, never mirrored, and the right side comes first."""
+    html = report[1]
+    assert "scale(-1" not in html
+    assert re.findall(r"<h5[^>]*>\s*(.*?)\s*</h5>", html) == [SIDE_LABELS["R"], SIDE_LABELS["L"]] * len(SECTIONS)
+    drawings = re.findall(r'>([DG])</span><br>\s*<svg[^>]*viewBox="([-\d.]+) ', html)
+    assert [side for side, _ in drawings] == ["D", "G"] * (2 * len(SECTIONS))   # the values and their evolution
+    for (_, right_x), (_, left_x) in zip(drawings[::2], drawings[1::2]):
+        assert float(right_x) < float(left_x)
+
+
 def test_every_segmented_thigh_muscle_has_a_value_in_the_tables(report):
     """No segmented muscle is lost: all of them in the tables, also those not drawn on the diagram
-    (AB, BF_SH, AL), under their abbreviation ("*" when absent from the slice shown)."""
+    (BF_SH, AL), under their abbreviation ("*" when absent from the slice shown). Except AB and POP, left out of
+    the whole report at the doctors' request (2026-12)."""
     tables = " ".join(_side_tables(report[1], "L"))
     for m in (m for m in _exam("thighs", "dixon3pt")["muscles"] if m["side"] == "L"):
+        if m["name"] in EXCLUDED_MUSCLES:
+            assert f"{abbr(m['name'])}:" not in report[1], m["name"]
+            continue
         assert f"{abbr(m['name'])}: {_displayed('FF', m['volume']['stats']['FF'])}" in tables, m["name"]
 
 
